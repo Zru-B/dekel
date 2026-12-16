@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Zrubi"
+            }
+        ],
+        "Id": "dekel.wallpaper",
+        "Name": "Dekel",
+        "Description": "An accidental islander on a small island in a summer sea, following real time.",
+        "Icon": "preferences-desktop-wallpaper",
+        "License": "GPL-3.0-only",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="Look" type="String">
+      <label>The island: flat (a lone palm), volcano, ruins, bamboo or lighthouse.</label>
+      <default>flat</default>
+    </entry>
+    <entry name="MouseReactions" type="Bool">
+      <label>React to the mouse: he greets you, the sun, palm and plane respond when it rests on them.</label>
+      <default>true</default>
+    </entry>
+    <entry name="Weather" type="Bool">
+      <label>Weather: clouds, rain, storms and fog come and go.</label>
+      <default>true</default>
+    </entry>
+    <entry name="TimeOfDay" type="String">
+      <label>The time of day shown: "clock" to follow the clock, or a moment the sky stays at (dawn, sunrise, morning, midday, afternoon, golden, sunset, dusk, night).</label>
+      <default>clock</default>
+    </entry>
+    <entry name="IslandSize" type="String">
+      <label>How far off the island is seen from (shown as "Island distance"): small (far), medium or large (close).</label>
+      <default>medium</default>
+    </entry>
+    <entry name="IslandOffset" type="Double">
+      <label>Where the island sits across the screen, as a fraction of its width from the centre.</label>
+      <default>0</default>
+    </entry>
+    <entry name="OtherScreens" type="Int">
+      <label>The other screens: 0 open sea, 1 an island with its own islander on every screen. Shared by all screens: the last one changed wins, and the others' copies follow it.</label>
+      <default>0</default>
+    </entry>
+    <entry name="IslandScreen" type="String">
+      <label>With open sea on the other screens, the name of the screen with the island (empty, or not connected: the first). Shared by all screens: the last one changed wins, and the others' copies follow it.</label>
+      <default></default>
+    </entry>
+    <entry name="Islander" type="String">
+      <label>Who lives on this screen's island: man or woman.</label>
+      <default>man</default>
+    </entry>
+    <entry name="Romance" type="Bool">
+      <label>Neighbouring islanders may fall in love. Shared by all screens: the last one changed wins, and the others' copies follow it.</label>
+      <default>false</default>
+    </entry>
+    <entry name="Calendars" type="String">
+      <label>The calendars whose days are kept, as a list: jewish (its holidays, Shabbat and Israel's national days), christian (Christmas and Easter); empty for neither. New Year's Eve, Halloween and his arrival day are kept whatever is chosen. Shared by all screens: the last one changed wins, and the others' copies follow it.</label>
+      <default>jewish,christian</default>
+    </entry>
+    <entry name="ScreenName" type="String">
+      <label>The screen this wallpaper is on. Not a setting: the wallpaper notes it here for its settings page, which tells the story of that screen's island.</label>
+      <default></default>
+    </entry>
+    <entry name="ResetProgress" type="String">
+      <label>When the user last asked to start over (epoch milliseconds); his arrival is reset once per request.</label>
+      <default></default>
+    </entry>
+    <entry name="CoveredMode" type="Int">
+      <label>While windows cover the desktop: 0 freeze and blur, 1 freeze and dim, 2 freeze only.</label>
+      <default>0</default>
+    </entry>
+    <entry name="CoverTrigger" type="Int">
+      <label>What counts as covered: 0 a maximized or full-screen window, 1 any open window.</label>
+      <default>0</default>
+    </entry>
+    <entry name="CoverScope" type="Int">
+      <label>Which screens freeze while covered: 0 all screens together when a window covers any of them, 1 only the screen the window is on.</label>
+      <default>0</default>
+    </entry>
+    <entry name="AutoLocation" type="Bool">
+      <label>Take the location for sun and moon from the system time zone (with none there, Null Island, 0° 0°).</label>
+      <default>true</default>
+    </entry>
+    <entry name="Place" type="String">
+      <label>With the location set by hand, the city chosen from the list (its time zone's name, such as Asia/Tokyo), whose coordinates are in Latitude and Longitude; empty for coordinates typed in.</label>
+      <default></default>
+    </entry>
+    <entry name="Latitude" type="Double">
+      <label>With the location set by hand, its latitude (a city's, or typed in).</label>
+      <default>0</default>
+    </entry>
+    <entry name="Longitude" type="Double">
+      <label>With the location set by hand, its longitude (a city's, or typed in).</label>
+      <default>0</default>
+    </entry>
+  </group>
+</kcfg>

@@ -234,6 +234,18 @@ function hutWalls(lift) {
     return parts;
 }
 
+// The inside of the walls (the back wall's and the left-hand one's), seen over the front wall
+// until the roof hides them: behind the frame, so its beam along the front wall's top stays in
+// front of them.
+function hutInside(lift) {
+    const y = v => v - lift;
+    return [
+        fill("woodDark", poly([[-46, y(-84)], [80, y(-84)], [62, y(-74)], [-46, y(-74)]])),
+        fill("woodMid", poly([[-64, y(-74)], [-46, y(-84)], [-46, y(-74)]])),
+        stroke("wood", 3, line([[-64, y(-76)], [-46, y(-84)], [80, y(-84)]])),
+    ];
+}
+
 function hutRoof(lift) {
     const y = v => v - lift;
     return [
@@ -373,11 +385,12 @@ function lodge() {
     ];
 }
 
-// The hut, `lift` off the ground: its stilts (if any), frame, walls and roof going up at the
-// steps given.
+// The hut, `lift` off the ground: its stilts (if any), frame, walls (and the inside of them) and
+// roof going up at the steps given.
 function hut(lift, [stiltsAt, frameAt, wallsAt, roofAt]) {
     return [
         ...(lift ? stilts(lift).map(p => [stiltsAt, p]) : []),
+        ...hutInside(lift).map(p => [wallsAt, p]),
         ...hutFrame(lift).map(p => [frameAt, p]),
         ...hutWalls(lift).map(p => [wallsAt, p]),
         ...hutRoof(lift).map(p => [roofAt, p]),

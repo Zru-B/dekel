@@ -163,3 +163,15 @@ test("a coconut knocked from the palm rests in front of the shelter, not against
     assert.match(look, /Shelter\.shelterAcross\(scene\.camp\.stage, scene\.camp\.step,/);
     assert.match(look, /y: from\.y \+ \(rest - from\.y\) \* fall \* fall/);
 });
+
+test("a hut with its walls up and no roof yet shows the inside of its back wall over the front one", async () => {
+    // Walls drawn as a front and one side alone, with nothing behind the front wall's top, look
+    // like a stage flat: the back wall must run behind it, from its left-hand end to the side wall.
+    const { shelterParts } = await import("../package/contents/ui/world/shelter.mjs");
+    const points = part => (part.d || "").includes("A") ? [] : (part.d || "").match(/-?\d+(\.\d+)?/g).map(Number)
+        .reduce((out, n, i, all) => (i % 2 ? out : out.concat([[n, all[i + 1]]])), []);
+    for (const [stage, lift] of [[3, 0], [4, 46]]) {
+        const top = shelterParts(stage, 2).flatMap(points).filter(([, y]) => y <= -84 - lift);
+        assert.ok(top.some(([x]) => x <= -40) && top.some(([x]) => x >= 78), `stage ${stage}: no back wall over the front one`);
+    }
+});

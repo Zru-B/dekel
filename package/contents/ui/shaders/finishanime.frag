@@ -40,6 +40,13 @@ layout(std140, binding = 0) uniform buf {
 
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D fg;
+// The sun's beams round it, by angle (beams.frag): red how bright, the rest their tint.
+layout(binding = 3) uniform sampler2D beams;
+// The noise of the paint behind the island, over the screen (washmap.frag).
+layout(binding = 4) uniform sampler2D washMap;
+// The glow round the brightest things, a quarter of the screen's resolution (glow.frag), as a
+// share of the most there can be.
+layout(binding = 5) uniform sampler2D glowMap;
 
 float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -81,22 +88,9 @@ vec3 iris(vec2 px, vec2 at, float r) {
     return vec3(ghost(px, at, r * 1.06), ghost(px, at, r), ghost(px, at, r * 0.94)) * vec3(1.0, 0.95, 1.05);
 }
 
-// How bright the sun's beams are in direction `ang` (radians): a few soft beams of different
-// widths and strengths, fixed in the sky.
-// (Read round a circle, so there is no seam where the angle wraps.) A few broad ones with
-// soft edges, of uneven widths.
-float beam(float ang) {
-    vec2 a = vec2(cos(ang), sin(ang));
-    float n = noise(a * 2.0 + 3.1) * 0.7 + noise(a * 4.4 + 9.7) * 0.3;
-    return smoothstep(0.46, 0.7, n);
-}
-
-// A beam's own tint in direction `ang`: each a different pale colour of the rainbow.
-vec3 beamTint(float ang) {
-    vec2 a = vec2(cos(ang), sin(ang));
-    float h = noise(a * 4.3 + 13.7) * 1.6;
-    return 0.5 + 0.5 * cos(6.2831 * (h + vec3(0.0, 0.33, 0.67)));
-}
+// The beams in direction `ang` (radians), from the strip (which wraps round, so there is no
+// seam where the angle does).
+vec4 beamAt(float ang) { return texture(beams, vec2(ang / 6.2831853 + 0.5, 0.5)); }
 
 void main() {
     vec2 uv = qt_TexCoord0;
@@ -112,10 +106,11 @@ void main() {
     // short of 0.6; in front, where there is any. The same texture() in a branch as below.)
     vec3 wash = vec3(0.0);
     if (solid < 0.6) {
-        vec2 bleed = (vec2(noise(px / (30.0 * scale)), noise(px / (30.0 * scale) + 7.1)) - 0.5) * 2.4 * scale;
+        vec3 uneven = texture(washMap, uv).rgb;
+        vec2 bleed = (uneven.rg - 0.5) * 2.4 * scale;
         wash = texture(source, uv + bleed / size).rgb;
         // The paint very slightly uneven, in broad soft patches.
-        wash *= 1.0 + (noise(px / (220.0 * scale) + 3.3) - 0.5) * 0.03;
+        wash *= 1.0 + (uneven.b - 0.5) * 0.03;
         // Atmospheric perspective: haze thickening towards the horizon.
         float y = uv.y;
         float hz = exp(-abs(y - horizon) * 22.0) * (0.45 - 0.25 * night);
@@ -178,21 +173,8 @@ void main() {
     c = mix(c, vec3(hash(gp) * 0.6 + hash(floor(gp / 2.0) + 17.0) * 0.4), grain);
 
     // ---- light ------------------------------------------------------------------------------
-    // Bloom: the brightest things in the sky and on the sea glow softly (not what is drawn on
-    // the island: white foam and cloth stay crisp). The island is looked at only where there is
-    // something bright (a texture() in a branch: `fg` has no mipmaps, so it reads the same texel
-    // whatever level the branch's derivatives would pick; textureLod would need an extension on
-    // GLSL ES 100 and 120).
-    vec3 glow = vec3(0.0);
-    for (int i = 0; i < 12; i++) {
-        float a = float(i) * 0.5236 + 0.2;
-        float r = (i < 6 ? 6.0 : 15.0) * scale;
-        vec2 at = uv + vec2(cos(a), sin(a)) * r / size;
-        vec3 over = max(texture(source, at).rgb - vec3(0.94), vec3(0.0));
-        if (any(greaterThan(over, vec3(0.0))))
-            glow += over * (1.0 - texture(fg, at).a);
-    }
-    c += glow / 12.0 * bloom * 3.0;
+    // Bloom: the brightest things in the sky and on the sea glow softly (glow.frag).
+    c += texture(glowMap, uv).rgb * 0.06 * bloom * 3.0;
     // The sun's light: a broad warm glow round it over the sky; soft beams fanning out from it
     // across the picture, their edges split into faint rainbows; and iridescent ghosts strung
     // along the line through the middle of the screen. When the sun is up and on screen (or
@@ -212,10 +194,11 @@ void main() {
         // still there with the sun behind a cloud, as rays from behind its edge (the glow and
         // the ghosts, which need the sun itself, go).
         float ang = atan(d.y, d.x);
-        vec3 beams = vec3(beam(ang - 0.04), beam(ang), beam(ang + 0.04));
+        vec4 mid = beamAt(ang);
+        vec3 rays = vec3(beamAt(ang - 0.04).r, mid.r, beamAt(ang + 0.04).r);
         float reach = exp(-dist * 0.85) * smoothstep(0.04, 0.3, dist);
-        vec3 tint = mix(mix(warm.rgb, vec3(1.0), 0.6), beamTint(ang), 0.26);
-        vec3 bl = tint * beams * reach * flare * (1.0 - 0.6 * shaded) * 0.44 * (1.0 - 0.6 * solid) * (uv.y < horizon ? 1.0 : 0.6);
+        vec3 tint = mix(mix(warm.rgb, vec3(1.0), 0.6), mid.gba, 0.26);
+        vec3 bl = tint * rays * reach * flare * (1.0 - 0.6 * shaded) * 0.44 * (1.0 - 0.6 * solid) * (uv.y < horizon ? 1.0 : 0.6);
         c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(bl, 0.0, 1.0));
         // Ghosts of the flare, strung along the line through the middle of the screen.
         vec2 axis = size * 0.5 - sp;

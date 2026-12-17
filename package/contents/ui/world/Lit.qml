@@ -11,12 +11,15 @@ Item {
     property point at: Qt.point(0, 0)
     property rect bounds: Qt.rect(0, 0, 0, 0)
     default property alias content: origin.data
+    // (Its layer's texture size: 0 × 0, the default, for the item's own size in pixels.)
+    property size textureSize: Qt.size(0, 0)
 
     x: at.x + bounds.x
     y: at.y + bounds.y
     width: bounds.width
     height: bounds.height
     layer.enabled: visible && width > 0 && height > 0
+    layer.textureSize: textureSize
     layer.smooth: true
 
     Item {

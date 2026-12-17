@@ -96,6 +96,7 @@ Item {
     Item {
         anchors.fill: parent
         layer.enabled: sky.visible && sky.width > 0 && sky.height > 0
+        layer.textureSize: sky.scene.layerSize(width, height)
 
         Repeater {
             model: sky.places.length ? sky.steady.length : 0

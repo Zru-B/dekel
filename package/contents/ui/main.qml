@@ -268,11 +268,14 @@ WallpaperItem {
     // Plasma says "Has Battery", 0 percent, state unknown, which would have a desktop computer
     // with such a mouse running out for good.)
     property bool lowBattery: false
+    // Running on that battery, unplugged: then the picture moves at its calm pace throughout.
+    property bool onBattery: false
     P5.DataSource {
         engine: "powermanagement"
         connectedSources: ["Battery"]
         onNewData: (sourceName, data) => {
             root.lowBattery = !!data["Has Cumulative"] && Number(data.Percent) < 15 && data.State !== "Charging" && data.State !== "FullyCharged"
+            root.onBattery = !!data["Has Cumulative"] && data.State === "Discharging"
         }
     }
 
@@ -400,8 +403,9 @@ WallpaperItem {
 
     // 30 updates a second while anything quick is happening on this screen, for smooth movement;
     // else 15, which calm water and someone idling or asleep need no more of (Scene.lively).
+    // On battery, 15 throughout: quick things move a little less smoothly, for half the work.
     Timer {
-        interval: scene.lively ? 33 : 66
+        interval: scene.lively && !root.onBattery ? 33 : 66
         repeat: true
         running: !root.paused
         triggeredOnStart: true
@@ -421,49 +425,59 @@ WallpaperItem {
         onTriggered: root.now = Date.now()
     }
 
-    Scene {
-        id: scene
-        y: -root.frame.above
-        width: parent.width
-        height: parent.height + root.frame.above + root.frame.below
-        now: root.now
-        animationTime: root.animationTime
-        clock: root.clock
-        latitude: root.location.latitude
-        longitude: root.location.longitude
-        dpr: root.dpr
-        live: !root.paused
-        showIsland: root.myIsland >= 0
-        islands: root.islandList
-        myIsland: root.myIsland
-        romance: root.shared.romance
-        holidaySets: Holidays.calendarsFrom(root.shared.calendars).sets
-        keepShabbat: Holidays.calendarsFrom(root.shared.calendars).shabbat
-        style: root.configuration.Look
-        weatherEnabled: root.configuration.Weather
-        arrival: root.arrival
-        islandOffset: root.configuration.IslandOffset
-        islandSize: root.islandSize
-        fixedSky: root.fixedSky
-        // (In the picture's measure: the sky keeps below this screen's top panel, and below
-        // the lowest top edge of the row.)
-        insets: ({ top: Math.max(root.frame.clear, root.frame.above + root.panelInsets.top), left: root.panelInsets.left,
-                   bottom: root.panelInsets.bottom + root.frame.below, right: root.panelInsets.right })
-        pokes: root.shared.pokes || []
-        music: !!music.item && music.item.playing
-        lowBattery: root.lowBattery
-        fogSide: root.fogSide
-        mouse: root.configuration.MouseReactions && root.mouse ? Qt.point(root.mouse.x, root.mouse.y + root.frame.above) : null
-        worldLeft: root.world.left
-        worldWidth: root.world.width
-        screenLeft: root.screenRect.x
-    }
+    // The picture: on a screen with more pixels than 3200 × 1800, in a layer of its own,
+    // painted at the scene's drawScale and scaled up to fill the screen (Scene.drawScale).
+    Item {
+        id: picture
+        anchors.fill: parent
+        layer.enabled: scene.drawScale < 1
+        layer.textureSize: scene.layerSize(width, height)
+        layer.smooth: true
 
-    CoverEffect {
-        anchors.fill: scene
-        source: scene
-        mode: root.configuration.CoveredMode
-        active: root.covered
+        Scene {
+            id: scene
+            y: -root.frame.above
+            width: parent.width
+            height: parent.height + root.frame.above + root.frame.below
+            now: root.now
+            animationTime: root.animationTime
+            clock: root.clock
+            latitude: root.location.latitude
+            longitude: root.location.longitude
+            dpr: root.dpr
+            live: !root.paused
+            showIsland: root.myIsland >= 0
+            islands: root.islandList
+            myIsland: root.myIsland
+            romance: root.shared.romance
+            holidaySets: Holidays.calendarsFrom(root.shared.calendars).sets
+            keepShabbat: Holidays.calendarsFrom(root.shared.calendars).shabbat
+            style: root.configuration.Look
+            weatherEnabled: root.configuration.Weather
+            arrival: root.arrival
+            islandOffset: root.configuration.IslandOffset
+            islandSize: root.islandSize
+            fixedSky: root.fixedSky
+            // (In the picture's measure: the sky keeps below this screen's top panel, and below
+            // the lowest top edge of the row.)
+            insets: ({ top: Math.max(root.frame.clear, root.frame.above + root.panelInsets.top), left: root.panelInsets.left,
+                       bottom: root.panelInsets.bottom + root.frame.below, right: root.panelInsets.right })
+            pokes: root.shared.pokes || []
+            music: !!music.item && music.item.playing
+            lowBattery: root.lowBattery
+            fogSide: root.fogSide
+            mouse: root.configuration.MouseReactions && root.mouse ? Qt.point(root.mouse.x, root.mouse.y + root.frame.above) : null
+            worldLeft: root.world.left
+            worldWidth: root.world.width
+            screenLeft: root.screenRect.x
+        }
+
+        CoverEffect {
+            anchors.fill: scene
+            source: scene
+            mode: root.configuration.CoveredMode
+            active: root.covered
+        }
     }
 
     TaskManager.ActivityInfo { id: activityInfo }

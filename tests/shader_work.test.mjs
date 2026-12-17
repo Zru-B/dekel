@@ -99,3 +99,38 @@ test("no shader hashes with a sine", () => {
     for (const f of SHADERS)
         assert.doesNotMatch(code(f), /\bsin\([^;]*\)\)?\s*\*\s*43758/, f);
 });
+
+// What lies still, or changes slowly, is painted once (or now and then) into a texture or a
+// layer, rather than worked out at every pixel of every frame.
+const LOOK = readFileSync(new URL("../package/contents/ui/looks/FlatLook.qml", import.meta.url), "utf8");
+
+test("the finish looks up the sun's beams, its paint's unevenness and the glow, painted apart", () => {
+    const fin = code("finishanime.frag");
+    assert.doesNotMatch(fin, /float beam\(|vec3 beamTint\(/, "the beams are worked out in beams.frag");
+    assert.match(fin, /vec3 uneven = texture\(washMap, uv\)\.rgb;/);
+    assert.match(fin, /c \+= texture\(glowMap, uv\)\.rgb \* 0\.06 \* bloom \* 3\.0;/);
+    assert.doesNotMatch(fin, /for \(int i = 0; i < 12;/, "no twelve reads of the picture at every pixel");
+    // (The map holds the noise the finish worked out, the same at every pixel.)
+    const wash = code("washmap.frag");
+    assert.match(wash, /vec4\(noise\(px \/ \(30\.0 \* scale\)\), noise\(px \/ \(30\.0 \* scale\) \+ 7\.1\), noise\(px \/ \(220\.0 \* scale\) \+ 3\.3\), 1\.0\)/);
+    assert.match(fin, /vec2 bleed = \(uneven\.rg - 0\.5\) \* 2\.4 \* scale;/);
+    assert.match(fin, /wash \*= 1\.0 \+ \(uneven\.b - 0\.5\) \* 0\.03;/);
+    // (The glow stored as a share of the most twelve reads of 0.06 over white can make.)
+    assert.match(code("glow.frag"), /fragColor = vec4\(glow \/ \(12\.0 \* 0\.06\), 1\.0\);/);
+    assert.match(LOOK, /id: washTable[\s\S]*?textureSize: Qt\.size\(Math\.max\(1, Math\.ceil\(look\.width \/ 2\)\), Math\.max\(1, Math\.ceil\(look\.height \/ 2\)\)\)/);
+    assert.match(LOOK, /id: glowTable[\s\S]*?textureSize: Qt\.size\(Math\.max\(1, Math\.ceil\(finish\.width \/ 4\)\), Math\.max\(1, Math\.ceil\(finish\.height \/ 4\)\)\)/);
+    assert.match(LOOK, /id: glowTable\s*visible: false\s*sourceItem: glowSheet\s*hideSource: true/);
+    // (The glow's pass reads the picture the finish is given. Named from inside the look, the
+    // look would be drawn twice a frame: once more for the pass that changes within it.)
+    assert.match(LOOK, /id: glowSheet[\s\S]*?property var source: finish\.source/);
+    assert.doesNotMatch(LOOK, /property var source: look\b/);
+});
+
+test("the sky is painted again every ten seconds, the sea and the shallows fifteen times a second", () => {
+    assert.match(LOOK, /fragmentShader: "\.\.\/shaders\/paintsky\.frag\.qsb"\s*blending: false\s*layer\.enabled: width > 0 && height > 0[^}]*?property real time: Math\.floor\(scene\.animationTime \/ 10\) \* 10\n/);
+    assert.match(LOOK, /readonly property real waterTime: Math\.floor\(scene\.animationTime \* 15\) \/ 15/);
+    assert.match(LOOK, /fragmentShader: "\.\.\/shaders\/paintsea\.frag\.qsb"\s*blending: false\s*layer\.enabled: width > 0 && height > 0/);
+    assert.match(LOOK, /fragmentShader: "\.\.\/shaders\/shallows\.frag\.qsb"\s*layer\.enabled: visible\s*layer\.textureSize: scene\.layerSize\(width, height\)\s*property size size: Qt\.size\(width, height\)\s*property real time: visible \? Math\.floor\(\(look\.islandClock % 86400\) \* 15\) \/ 15 : 0/);
+    // (The rain's rings round the island keep time with the sea's.)
+    assert.match(LOOK, /property real time: visible \? look\.waterTime : 0/);
+});

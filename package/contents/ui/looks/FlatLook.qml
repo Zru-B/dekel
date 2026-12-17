@@ -33,14 +33,21 @@ Item {
     // and all on it drawn as cel-shaded, inked shapes, and the whole finished as one picture
     // (shaders/finishanime.frag).
     layer.enabled: width > 0 && height > 0
+    layer.textureSize: scene.layerSize(width, height)
     layer.effect: ShaderEffect {
+        id: finish
         fragmentShader: "../shaders/finishanime.frag.qsb"
+        // The picture before the finish (the look's layer, which sets it).
+        property var source
         // (The finish, the sky and the sea paint every pixel opaque, and nothing fades the look:
         // so they need not blend with what is under them.)
         blending: false
         // The island and all on it alone, and what else the finish needs: the clock for what
         // drifts, the light's side and height, the haze's colour.
         property var fg: islandFront
+        property var beams: beamTable
+        property var washMap: washTable
+        property var glowMap: glowTable
         property real time: scene.animationTime
         property real worldOffset: look.worldOffset
         // Fog: the thin veil of it between us and the island (the thick of it lies behind).
@@ -66,7 +73,63 @@ Item {
         // pixels it is drawn in. (All but none: the colours are flat and clean.)
         property color vignette: Qt.darker(look.pal.seaNear, 1.6)
         property real grain: 0.008 * (1 - 0.8 * look.night)
-        property size pixels: Qt.size(scene.physicalWidth, scene.physicalHeight)
+        property size pixels: Qt.size(Math.round(scene.physicalWidth * scene.drawScale), Math.round(scene.physicalHeight * scene.drawScale))
+
+        // The glow round the brightest things, worked out from the same picture each frame at a
+        // quarter of its resolution (shaders/glow.frag). (Here, reading the layer the finish is
+        // given: anything outside it naming the look would have the look drawn again for it.)
+        ShaderEffect {
+            id: glowSheet
+            width: finish.width
+            height: finish.height
+            fragmentShader: "../shaders/glow.frag.qsb"
+            blending: false
+            property var source: finish.source
+            property var fg: islandFront
+            property size size: Qt.size(width, height)
+        }
+        ShaderEffectSource {
+            id: glowTable
+            visible: false
+            sourceItem: glowSheet
+            hideSource: true
+            textureSize: Qt.size(Math.max(1, Math.ceil(finish.width / 4)), Math.max(1, Math.ceil(finish.height / 4)))
+        }
+    }
+
+    // The sun's beams all the way round it, painted once into a strip that the finish looks up
+    // by angle (shaders/beams.frag), rather than worked out at every pixel of every frame.
+    ShaderEffect {
+        id: beamStrip
+        width: 2048
+        height: 1
+        fragmentShader: "../shaders/beams.frag.qsb"
+        blending: false
+    }
+    ShaderEffectSource {
+        id: beamTable
+        visible: false
+        sourceItem: beamStrip
+        hideSource: true
+        textureSize: Qt.size(2048, 1)
+        wrapMode: ShaderEffectSource.Repeat
+    }
+    // And the unevenness of the paint behind the island, painted once over the screen at half
+    // its resolution (shaders/washmap.frag).
+    ShaderEffect {
+        id: washSheet
+        width: look.width
+        height: look.height
+        fragmentShader: "../shaders/washmap.frag.qsb"
+        blending: false
+        property size size: Qt.size(look.width, look.height)
+    }
+    ShaderEffectSource {
+        id: washTable
+        visible: false
+        sourceItem: washSheet
+        hideSource: true
+        textureSize: Qt.size(Math.max(1, Math.ceil(look.width / 2)), Math.max(1, Math.ceil(look.height / 2)))
     }
 
     readonly property var pal: Flat.flatPalette(scene.sun.elevation)
@@ -147,6 +210,10 @@ Item {
     // (open sea): it is all there, hidden, and would otherwise re-evaluate every frame.
     readonly property real islandT: scene.showIsland ? t : 0
     readonly property real islandClock: scene.showIsland ? scene.clock : 0
+    // The clock the sea moves by, in steps of a fifteenth of a second (the rate of the whole
+    // picture while he is calm). The sea is painted into a layer of its own, so it is painted
+    // again only when this steps, however often the rest is drawn.
+    readonly property real waterTime: Math.floor(scene.animationTime * 15) / 15
     readonly property real horizonY: Math.round(height * 0.46)
     // What a delegate of a counted Repeater (below) sees for a moment while its list shrinks:
     // something harmless, off screen. (Counted, not given the list itself, so the delegates
@@ -1082,11 +1149,16 @@ Item {
     }
 
     // ---- sky -------------------------------------------------------------------------------
+    // Painted into a layer of its own, so it is painted again only when it changes: with the
+    // sun, every ten seconds, and with the weather. (Its wash drifts so slowly that a step every
+    // ten seconds is all it needs; painting it every frame would be a tenth of the GPU's work.)
     ShaderEffect {
         width: parent.width
         height: look.horizonY + 2
         fragmentShader: "../shaders/paintsky.frag.qsb"
         blending: false
+        layer.enabled: width > 0 && height > 0
+        layer.textureSize: scene.layerSize(width, height)
         // (A deep blue overhead, paling to a warm cream at the horizon by day.)
         property color zenith: look.skyZenith
         property color midSky: look.skyMidA
@@ -1101,7 +1173,7 @@ Item {
         property real cover: look.cover
         property real night: look.night
         property real worldOffset: look.worldOffset
-        property real time: scene.animationTime
+        property real time: Math.floor(scene.animationTime / 10) * 10
         property color seaFar: look.pal.seaFar
         property real sunDisc: look.sunUp * Math.max(0, 1 - 1.2 * look.cover)
     }
@@ -1283,6 +1355,8 @@ Item {
         height: parent.height - look.horizonY
         fragmentShader: "../shaders/paintsea.frag.qsb"
         blending: false
+        layer.enabled: width > 0 && height > 0
+        layer.textureSize: scene.layerSize(width, height)
         // (Deep blue far off, paling through blue-green to a clear aqua near by; greyer under
         // cloud.)
         property color far: look.dulled(Qt.tint(look.pal.seaFar, Qt.rgba(0.04, 0.24, 0.5, 0.97 * look.animeDay)))
@@ -1299,7 +1373,7 @@ Item {
         property real sunGlint: look.sunUp * look.sunlight * (1 - look.sunShaded) * Sky.sunGlint(scene.sun.elevation)
         property real moonGlint: 0.8 * look.sunlight * (1 - look.moonShaded) * Sky.moonGlint(scene.moon.elevation, scene.sun.elevation, scene.moon.phase)
         property real worldOffset: look.worldOffset
-        property real time: scene.animationTime
+        property real time: look.waterTime
         property real night: look.night
         // (How much rain is falling on it: the rings the drops make.)
         property real rain: scene.weather.rain * (0.65 + 0.35 * scene.weather.storm)
@@ -1438,11 +1512,13 @@ Item {
             property point origin: Qt.point(look.islandX + x, look.islandBase + y - look.horizonY)
             property real seaHeight: look.height - look.horizonY
             property real worldOffset: look.worldOffset
-            property real time: visible ? scene.animationTime : 0
+            property real time: visible ? look.waterTime : 0
             property real night: look.night
             property real rain: scene.weather.rain * (0.65 + 0.35 * scene.weather.storm)
         }
         // Caustics on the bottom of the clear shallows, and the lines of foam round the island.
+        // (Painted into a layer, and painted again only when its clock steps, fifteen times a
+        // second, as the sea is.)
         ShaderEffect {
             readonly property real rx: look.islandW * 0.9
             readonly property real ry: look.islandH * 1.55
@@ -1452,8 +1528,10 @@ Item {
             width: 2 * rx
             height: 2 * ry
             fragmentShader: "../shaders/shallows.frag.qsb"
+            layer.enabled: visible
+            layer.textureSize: scene.layerSize(width, height)
             property size size: Qt.size(width, height)
-            property real time: visible ? look.islandClock % 86400 : 0
+            property real time: visible ? Math.floor((look.islandClock % 86400) * 15) / 15 : 0
             property real strength: 0.55 * (1 - 0.85 * look.night) * (1 - 0.6 * look.cover) * (1 - 0.8 * look.fog)
             // (A line of foam where the sandy shallows drop off, round the wet sand's edge; its
             // lower half the arc of the front shore, `ringLow`.)
@@ -1759,6 +1837,7 @@ Item {
         height: look.height
         // (The layer stays, empty, on a screen of open sea: the finish reads it all the same.)
         layer.enabled: look.width > 0 && look.height > 0
+        layer.textureSize: scene.layerSize(width, height)
 
         Item {
             x: look.islandX
@@ -2081,6 +2160,8 @@ Item {
                 id: palmLit
                 at: look.palmFoot
                 bounds: palm.bounds
+                // (Drawn with the rest at the scene's drawScale: it sways, so it is painted every frame.)
+                textureSize: scene.layerSize(width, height)
                 layer.effect: SceneryLight {
                     look: lookRoot
                     atX: lookRoot.islandX + palmLit.at.x

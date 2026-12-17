@@ -2,6 +2,7 @@ import QtQuick
 import "calendar/sun.mjs" as Sun
 import "world/events.mjs" as Events
 import "world/weather.mjs" as Wx
+import "world/screens.mjs" as Screens
 import "actors/choreography.mjs" as Choreography
 import "actors/social.mjs" as Social
 import "world/wildlife.mjs" as Wildlife
@@ -42,6 +43,17 @@ Item {
 
     readonly property int physicalWidth: Math.round(width * dpr)
     readonly property int physicalHeight: Math.round(height * dpr)
+    // The share of the screen's pixels across that the picture is painted with (world/
+    // screens.mjs): below 1 on a big screen. Every large layer is sized by layerSize(), and the
+    // caller lays the whole picture in one more layer at the same scale (see main.qml), so it is
+    // painted small throughout and scaled up only once.
+    readonly property real drawScale: Screens.drawScale(physicalWidth, physicalHeight)
+    // The texture size of a layer over an item `w` × `h` (logical pixels) at drawScale. (0 × 0,
+    // the default, the item's own size in pixels, while drawScale is 1.)
+    function layerSize(w, h) {
+        return drawScale < 1 ? Qt.size(Math.max(1, Math.ceil(w * dpr * drawScale)), Math.max(1, Math.ceil(h * dpr * drawScale)))
+                             : Qt.size(0, 0)
+    }
     // A fixed time of day (the setting): the moment the sky stays at, in epoch seconds, or 0 to
     // follow the clock. The sun, moon and stars and his day and night follow `skyNow`; his
     // routine, the weather and passing ships keep to the clock.

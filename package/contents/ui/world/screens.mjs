@@ -56,3 +56,13 @@ export function frames(screens) {
 export function frameOf(table, name, height) {
     return table[name] || { above: 0, below: 0, height, clear: 0 };
 }
+
+// A screen with more pixels than MOST_PIXELS (3200 × 1800) has its picture painted with that
+// many and scaled up to fill it: the share of its pixels across (and down) that the picture is
+// painted with, given its size in physical pixels; 1 on any smaller screen. (At 4K the picture
+// takes over a quarter less work this way, and looks all but as sharp.)
+export const MOST_PIXELS = 3200 * 1800;
+export function drawScale(physicalWidth, physicalHeight) {
+    const n = physicalWidth * physicalHeight;
+    return n > MOST_PIXELS ? Math.sqrt(MOST_PIXELS / n) : 1;
+}

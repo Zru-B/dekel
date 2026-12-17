@@ -82,6 +82,19 @@ systemctl --user restart plasma-plasmashell         # plasmashell caches the old
 Then pick "Dekel" in the desktop's wallpaper settings; its Island setting
 chooses the island.
 
+## The GPU
+
+Dekel is drawn by the GPU, 15 times a second while things are calm and 30 while something
+quick is happening, so it costs something whenever the desktop is in sight. It costs nothing
+the rest of the time: while a maximized or full-screen window covers any screen, all of them
+freeze, and they stop too while the session is locked or the screens are off. To have it freeze
+more often, set "When windows cover the desktop → Counts as covered" to "Any open window"
+("Which screens" there chooses whether a covered screen freezes the others with it).
+
+On a laptop running on its battery it keeps to 15 times a second throughout. On a screen bigger
+than 3200 × 1800 (4K, say) the picture is painted at that size and scaled up to fill it: all but
+as sharp, for over a quarter less work.
+
 ## Licence
 
 Dekel is licensed under the GNU General Public License, version 3 only

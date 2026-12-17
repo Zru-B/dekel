@@ -844,14 +844,37 @@ Item {
 
     // Side rig, drawn facing right; mirrored when facing left. Far limbs are shaded.
     component SideLeg: Limb {
+        id: sideLeg
         required property string side
         required property color tone
+        // The shorts' colour on this leg (shaded on the far one).
+        required property color cloth
         x: -thickness / 2
         y: Animation.BODY.hipY
         length: Animation.BODY.thigh
         thickness: rig.thighT
         color: tone
         rotation: -rig.angle(side + "HipSwing")
+        // The leg of the shorts: down the thigh from the hip, moving with it. Its top lies under
+        // the seat, which is drawn over both legs.
+        Rectangle {
+            z: 1
+            x: -1.3
+            y: -4
+            width: rig.thighT + 2.6
+            height: 16
+            radius: 1.6
+            antialiasing: true
+            border.width: rig.inkWidth
+            border.color: rig.ink
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: sideLeg.cloth }
+                GradientStop { position: rig.celAt; color: sideLeg.cloth }
+                GradientStop { position: rig.celAt + 0.001; color: rig.shade(sideLeg.cloth) }
+                GradientStop { position: 1; color: rig.shade(sideLeg.cloth) }
+            }
+        }
         Limb {
             z: -1
             x: (rig.thighT - rig.shinT) / 2
@@ -923,7 +946,7 @@ Item {
             transformOrigin: Item.TopLeft
 
             SideArm { side: "left"; tone: rig.skinShade; visible: !rig.headOnly }
-            SideLeg { side: "left"; tone: rig.skinShade; visible: !rig.headOnly }
+            SideLeg { side: "left"; tone: rig.skinShade; cloth: rig.shade(rig.shorts); visible: !rig.headOnly }
 
             Shape {
                 visible: !rig.headOnly
@@ -944,7 +967,26 @@ Item {
                 }
             }
 
-            SideLeg { side: "right"; tone: rig.skin; visible: !rig.headOnly }
+            SideLeg { side: "right"; tone: rig.skin; cloth: rig.shorts; visible: !rig.headOnly }
+
+            // The seat again, inside its outline and without it, over the near thigh and the
+            // tops of the shorts' legs, so the shorts read as one piece.
+            Shape {
+                visible: !rig.headOnly
+                transform: Scale { xScale: 0.92 }
+                preferredRendererType: rig.shapeRenderer
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: LinearGradient {
+                        x1: -14; y1: 0; x2: 14; y2: 0
+                        GradientStop { position: 0; color: rig.shorts }
+                        GradientStop { position: rig.celAt; color: rig.shorts }
+                        GradientStop { position: rig.celAt + 0.001; color: rig.shade(rig.shorts) }
+                        GradientStop { position: 1; color: rig.shade(rig.shorts) }
+                    }
+                    PathSvg { path: "M -7.2 -49.4 L 7.8 -49.4 L 8.9 -34.2 Q 0 -32.8 -8.3 -34.2 Z" }
+                }
+            }
 
             Shape {
                 visible: !rig.headOnly

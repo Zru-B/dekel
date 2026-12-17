@@ -13,9 +13,18 @@ import { SPEED, RUN, SLEEP_HEADING, sideOf, heading, mix, ease, wading, walkDura
 // ---- spear fishing ----------------------------------------------------------------------------
 // He wades in knee-deep with a sharpened stick, waits for the fish circling his legs and
 // stabs, three times. Half the time the last stab comes up with a fish on it; sometimes all
-// three miss; now and then it comes up with an old boot.
+// three miss; now and then it comes up with an old boot, which he flicks off back into the sea.
 const KNEE_DEEP = 1.13;
 const STABS = [7, 13, 19];
+// The flick that sends a boot back: when it starts, when the boot leaves the tip, how long it flies.
+const FLICK = 21.4, FLICK_OFF = 0.25, FLICK_FLIGHT = 1.1;
+
+// The boot flicked off the spear's tip, out over the deeper water beyond him.
+function flickedBoot(p, t) {
+    const side = sideOf(p.spot.u), flown = t - FLICK - FLICK_OFF;
+    return { kind: "boot", from: "spear", to: { u: p.spot.u + side * 0.5, v: 1.62 }, t: Math.min(1, flown / FLICK_FLIGHT),
+             splash: flown >= FLICK_FLIGHT ? flown - FLICK_FLIGHT : -1, side };
+}
 
 export function spearSpot(k) {
     const side = hash(k * 4.7) < 0.5 ? -1 : 1;
@@ -32,20 +41,28 @@ export function spear(p, t) {
         const i = STABS.findIndex(s => t >= s && t < s + 0.6);
         const last = STABS.filter(s => t >= s).pop();
         const splash = last !== undefined && t - last < 0.8 ? t - last : -1;
-        const on = t >= STABS[2] + 0.5 && got !== "miss" ? got : null;
+        const flung = got === "boot" && t >= FLICK + FLICK_OFF;
+        const on = t >= STABS[2] + 0.5 && got !== "miss" && !flung ? got : null;
         const fish = on === "fish" ? 2 : 3;
         const after = t - STABS[2];
         const b = bubble("fish", t, 3, 5.5) || bubble("question", t, 8, 10.5) || bubble("grawlix", t, 14, 16.5)
-            || (after > 0.6 ? bubble(on === "fish" ? "heart" : (on === "boot" ? "question" : "sigh"), after, 0.6, 3.5) : null);
+            || (after > 0.6 ? bubble(on === "fish" ? "heart" : (got === "boot" ? "question" : "sigh"), after, 0.6, FLICK - STABS[2]) : null);
         if (i >= 0) return still(water, 0, "spearStab", t - STABS[i], { sink, props: gear({ stab: true, splash, fish }) });
         if (after > 0.6 && got === "miss") return still(water, 0, "shrug", after - 0.6, { sink, props: gear({ splash, fish }), bubble: b });
+        if (got === "boot" && t >= FLICK) {
+            const props = Object.assign(gear({ splash, fish, on }), flung ? { tossed: flickedBoot(p, t) } : {});
+            return still(water, 0, "spearFlick", t - FLICK, { sink, props });
+        }
         return still(water, 0, "spearReady", t, { sink, props: gear({ splash, fish, on }), bubble: b });
     }
-    const on = got !== "miss" ? got : null;
-    if (t < 25.5) return wade(water, p.spot, 23, t, { props: gear({ fish: 0, on }) });
+    const on = got === "fish" ? got : null;
+    if (t < 25.5) {
+        const props = Object.assign(gear({ fish: 0, on }), got === "boot" && t < FLICK + FLICK_OFF + FLICK_FLIGHT + 0.8 ? { tossed: flickedBoot(p, t) } : {});
+        return wade(water, p.spot, 23, t, { props });
+    }
     const out = t - 25.5;
     if (got === "fish" && out < 3) return still(p.spot, 0, "celebrate", out, { props: gear({ fish: 0, on }), bubble: bubble("heart", out, 0, 2.6) });
-    if (got === "boot" && out < 4) return still(p.spot, 0, "facepalm", out, { props: gear({ fish: 0, on }), bubble: bubble("sigh", out, 0, 3) });
+    if (got === "boot" && out < 4) return still(p.spot, 0, "facepalm", out, { props: gear({ fish: 0 }), bubble: bubble("sigh", out, 0, 3) });
     return still(p.spot, 0, "idle", t, out < 9 ? { props: gear({ fish: 0, on }) } : {});
 }
 

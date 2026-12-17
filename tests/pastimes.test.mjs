@@ -58,6 +58,29 @@ test("every ending happens", () => {
     assert.ok(snapped(0.1) && !snapped(0.9), "the hammock usually gives way, not always");
 });
 
+// An old boot he fishes out, with the rod or on the spear, goes back into the sea rather than
+// vanishing from his hand.
+test("a boot he catches is thrown back and comes down out in the water", () => {
+    for (const force of ["fishing:0.3", "spear:0.95"]) {
+        const ctx = Object.assign({ force }, CTX), k0 = Math.floor(DAY / SLOT);
+        let thrown = null, landed = false, caught = false;
+        for (let t = k0 * SLOT; t < (k0 + 1) * SLOT; t += 0.05) {
+            const p = islanderAt(t, ctx).props || {};
+            const holding = p.held === "boot" || (p.spear && p.spear.on === "boot");
+            if (holding) caught = true;
+            if (p.tossed) {
+                thrown = thrown || p.tossed;
+                if (p.tossed.splash >= 0) landed = true;
+            }
+            assert.ok(!(holding && thrown), `${force}: the boot is back in his hand after he threw it`);
+        }
+        assert.ok(caught, `${force}: no boot caught`);
+        assert.ok(thrown && thrown.kind === "boot", `${force}: the boot is never thrown back`);
+        assert.ok(thrown.to.v >= 1.4, `${force}: it comes down in the surf (v ${thrown.to.v}), not out in the water`);
+        assert.ok(landed, `${force}: it never splashes down`);
+    }
+});
+
 test("a sunburn reddens him, lasts a while and is gone within the hour", () => {
     const ctx = { lat: 31.78, lon: 35.22, weather: false };
     let k = Math.floor(DAY / SLOT);

@@ -5,6 +5,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5
 import org.kde.taskmanager as TaskManager
+import org.kde.kwindowsystem
 import "calendar/place.mjs" as Place
 import "calendar/holidays.mjs" as Holidays
 import "messages.mjs" as Messages
@@ -347,7 +348,10 @@ WallpaperItem {
         return side
     }
 
-    property bool covered: false
+    // Windows cover it unless the desktop is being shown (Peek at Desktop hides them without
+    // minimizing them).
+    property bool windowsCover: false
+    readonly property bool covered: windowsCover && !KWindowSystem.showingDesktop
     // Nobody can see it: the session locked or the screens off. The compositor then asks for
     // no frames, so when none has been drawn for three seconds while the clock runs, it stops as
     // when covered (but with no blur or dimming, which would be seen fading as the screen comes
@@ -505,6 +509,6 @@ WallpaperItem {
                 break
             }
         }
-        root.covered = any
+        root.windowsCover = any
     }
 }

@@ -86,6 +86,25 @@ test("he catches rain only in a steady downpour, never in a storm", () => {
     assert.ok(caught > 0, "never caught any rain in twenty days");
 });
 
+test("held up to catch the rain, the shell is in both his hands, clear above his hat", async () => {
+    // The shell is drawn on the point between his hands: they must be close enough to hold it
+    // from either side, and high enough that it does not rest on his head.
+    const { poseFor, handPosition, BODY } = await import("../package/contents/ui/actors/animation.mjs");
+    const ctx = Object.assign({ force: "catchRain" }, CTX), T = Math.ceil((DAY + 3 * 3600) / SLOT) * SLOT;
+    let held = 0;
+    for (let t = T; t < T + SLOT; t += 0.25) {
+        const cur = islanderAt(t, ctx);
+        if (!(cur.props && cur.props.shell && cur.props.shell.up)) continue;
+        held++;
+        const pose = poseFor(cur, "front", 1);
+        const r = handPosition(pose, "front", "right"), l = handPosition(pose, "front", "left");
+        const apart = Math.abs(r.x - l.x);
+        assert.ok(apart > 14 && apart < 22, `+${(t - T).toFixed(2)}: hands ${apart.toFixed(1)} apart (${cur.clip})`);
+        assert.ok(Math.max(r.y, l.y) < BODY.headY - 16, `+${(t - T).toFixed(2)}: hands down at ${Math.max(r.y, l.y).toFixed(1)} (${cur.clip})`);
+    }
+    assert.ok(held > 40, "never held the shell up");
+});
+
 test("pirates and the rescue: he hides (or goes) and comes back without teleporting; the pile is taken", async () => {
     const { campAt, visitorsAt } = await import("../package/contents/ui/actors/choreography.mjs");
     for (const force of ["pirates", "rescue"]) {

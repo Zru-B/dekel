@@ -212,7 +212,7 @@ function crabSwap(p, t, fire, toFire) {
 export function catchRain(p, t) {
     if (t < 1.5) return still(p.spot, 0, "crouchFront", t);
     const c = (t - 1.5) % 24, round = Math.floor((t - 1.5) / 24);
-    if (c < 18) return still(p.spot, 0, "holdUp", c, { props: { shell: { fill: c / 18, up: true } },
+    if (c < 18) return still(p.spot, 0, "holdBowl", c, { props: { shell: { fill: c / 18, up: true } },
                                                       bubble: round === 0 ? bubble("question", c, 1, 3.5) : null });
     if (c < 22) return still(p.spot, 0, "drink", c - 18, { props: { shell: { fill: 1 - (c - 18) / 4, up: false } }, bubble: bubble("heart", c, 19, 21.8) });
     return still(p.spot, 0, "idle", c, { props: { shell: { fill: 0, up: false } } });

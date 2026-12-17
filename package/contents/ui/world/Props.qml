@@ -448,14 +448,15 @@ Item {
             }
         }
 
-        // Rain catching: a coconut shell held up, filling, then tipped to drink.
+        // Rain catching: a coconut shell held up, filling, then tipped to drink. (Held up, it sits
+        // on his hands, cupped in them.)
         Item {
             id: shell
             readonly property var sh: props.p.shell || null
             readonly property real fill: sh ? sh.fill : 0
             visible: !!sh
             x: props.grip.x
-            y: props.grip.y - (sh && sh.up ? 9 : 0) * props.k
+            y: props.grip.y - (sh && sh.up ? 5 : 0) * props.k
             Shape {
                 scale: props.k * 1.35
                 transformOrigin: Item.TopLeft

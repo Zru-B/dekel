@@ -1005,7 +1005,21 @@ function fishing(p, local) {
     if (happy && Woes.gullTakes(p)) return Woes.fishStolen(p, local - 33, catchKind) || still(p.spot, 0, "idle", local);
     if (local < 38) return still(p.spot, 0, happy ? "celebrate" : "facepalm", local - 33,
         { props: { held: catchKind }, bubble: bubble(happy ? "heart" : "question", local, 33, 36) });
+    if (!happy) return bootBack(p.spot, h, side, local - 38) || still(p.spot, 0, "idle", local);
     return still(p.spot, 0, "idle", local, { props: local < 44 ? { held: catchKind } : {} });
+}
+
+// An old boot he has fished out goes back where it came from: he turns to the sea and throws
+// it, and it turns over in the air and splashes down. `t` from the start of the throw; null
+// once it is over.
+const BOOT_RELEASE = 0.55, BOOT_FLIGHT = 1.2;
+function bootBack(spot, h, side, t) {
+    const to = { u: spot.u + side * 0.8, v: 1.55 };
+    if (t < BOOT_RELEASE) return still(spot, h, "throw", t, { props: { held: "boot" } });
+    const flown = t - BOOT_RELEASE;
+    const tossed = { kind: "boot", to, t: Math.min(1, flown / BOOT_FLIGHT), splash: flown >= BOOT_FLIGHT ? flown - BOOT_FLIGHT : -1, side };
+    if (flown < BOOT_FLIGHT + 0.8) return still(spot, h, "throw", Math.min(1, t), { props: { tossed } });
+    return null;
 }
 
 // What his fishing comes to in the end: nothing, when the cast took his hat or a gull his fish.

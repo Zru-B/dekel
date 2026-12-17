@@ -849,6 +849,41 @@ Item {
             }
         }
 
+        // Something he throws back into the sea (an old boot): from his hand or off his spear's
+        // tip, in an arc, turning over as it goes, then a splash where it comes down.
+        Item {
+            id: tossed
+            readonly property var q: props.p.tossed || null
+            readonly property point from: !q ? Qt.point(0, 0) : (q.from === "spear" ? Qt.point(spearing.tip.x, Math.min(spearing.tip.y, spearing.surface) - 3 * props.k) : props.handAt)
+            readonly property point to: q ? props.look.islandPoint(q.to.u, q.to.v) : Qt.point(0, 0)
+            visible: !!q
+
+            Loader {
+                active: !!tossed.q && tossed.q.t < 1
+                x: tossed.from.x + (tossed.to.x - tossed.from.x) * (tossed.q ? tossed.q.t : 0)
+                y: tossed.from.y + (tossed.to.y - tossed.from.y) * (tossed.q ? tossed.q.t : 0)
+                   - Math.sin(Math.PI * (tossed.q ? tossed.q.t : 0)) * 44 * props.k
+                rotation: tossed.q ? tossed.q.t * 400 * tossed.q.side : 0
+                sourceComponent: catchShape
+            }
+            Repeater {
+                model: tossed.q && tossed.q.splash >= 0 && tossed.q.splash < 0.8 ? 11 : 0
+                delegate: Rectangle {
+                    required property int index
+                    readonly property real f: tossed.q.splash / 0.8
+                    readonly property real a: Math.PI * (0.1 + 0.8 * index / 10)
+                    readonly property real r: (1.6 + 0.8 * (index % 3)) * props.k
+                    x: tossed.to.x + Math.cos(a) * f * 26 * props.k - r
+                    y: tossed.to.y - (Math.sin(a) * f * 40 - f * f * 30) * props.k - r
+                    width: 2 * r
+                    height: 2 * r
+                    radius: r
+                    color: props.pal.foam || "white"
+                    opacity: 1 - f
+                }
+            }
+        }
+
         // The bottle: in his hand, flying, then bobbing out at sea. A green glass bottle with a
         // cork and the rolled-up letter inside, big enough to read at a glance. Once it drifts
         // off, the world draws it (SeaBottle.qml).

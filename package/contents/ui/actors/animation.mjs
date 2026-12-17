@@ -367,6 +367,12 @@ export const CLIPS = {
         { at: 0.3, pose: { rightShoulder: 10, rightElbow: -92, leftShoulder: 10, leftElbow: -92, head: 18, lean: 8, bob: 3 } },
         { at: 1, pose: { rightShoulder: 10, rightElbow: -98, leftShoulder: 10, leftElbow: -98, head: 16, lean: 7, bob: 2.5 } },
     ] },
+    // Flicking something off the spear's tip: the hands jerk up to the chin and hold there.
+    spearFlick: { duration: 0.6, loop: false, hold: true, keys: [
+        { at: 0, pose: { rightShoulder: 5, rightElbow: -150, leftShoulder: 5, leftElbow: -150, head: 12, lean: 4 } },
+        { at: 0.4, pose: { rightShoulder: 34, rightElbow: -152, leftShoulder: 34, leftElbow: -152, head: -4, lean: -4, bob: -1 } },
+        { at: 1, pose: { rightShoulder: 28, rightElbow: -150, leftShoulder: 28, leftElbow: -150, head: -8, lean: -3 } },
+    ] },
     // Shinning up the palm, seen from the side: hands reaching up the trunk in turn, knees up.
     climb: { duration: 1.1, loop: true, keys: [
         { at: 0, pose: { rightShoulderSwing: 165, rightElbowBend: 25, leftShoulderSwing: 120, leftElbowBend: 55,

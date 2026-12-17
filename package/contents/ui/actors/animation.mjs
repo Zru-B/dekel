@@ -388,6 +388,13 @@ export const CLIPS = {
         { at: 0.5, pose: { rightShoulder: 150, rightElbow: 44, leftShoulder: 150, leftElbow: 44, head: -19, bob: -0.5 } },
         { at: 1, pose: { rightShoulder: 152, rightElbow: 40, leftShoulder: 152, leftElbow: 40, head: -16 } },
     ] },
+    // Holding a bowl up over his head in both hands, arms up straight but for a little bend at
+    // the elbows, a hand under either side of it; face turned up into the rain.
+    holdBowl: { duration: 3, loop: true, keys: [
+        { at: 0, pose: { rightShoulder: 168, rightElbow: 32, leftShoulder: 168, leftElbow: 32, head: -16 } },
+        { at: 0.5, pose: { rightShoulder: 166, rightElbow: 35, leftShoulder: 166, leftElbow: 35, head: -19, bob: -0.5 } },
+        { at: 1, pose: { rightShoulder: 168, rightElbow: 32, leftShoulder: 168, leftElbow: 32, head: -16 } },
+    ] },
     // Hanging on to something above him (an umbrella's shaft, balloon strings) with his right
     // hand, the arm straight up beside his head; the left out for balance.
     holdOn: { duration: 2.4, loop: true, keys: [

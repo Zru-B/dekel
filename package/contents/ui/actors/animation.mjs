@@ -193,8 +193,8 @@ export const CLIPS = {
         { at: 0.5, pose: Object.assign({ bob: 30.5, head: -5 }, SEATED, { rightShoulder: 27, leftShoulder: 27 }) },
         { at: 1, pose: Object.assign({ bob: 30, head: -3 }, SEATED) },
     ] },
-    // Juggling: hands take turns tossing up from waist height.
-    juggle: { duration: 0.8, loop: true, keys: [
+    // Keeping a beach ball up: hands take turns pushing it up.
+    keepUp: { duration: 0.8, loop: true, keys: [
         { at: 0, pose: { rightShoulder: 70, rightElbow: 60, leftShoulder: 30, leftElbow: 80, head: -10 } },
         { at: 0.5, pose: { rightShoulder: 30, rightElbow: 80, leftShoulder: 70, leftElbow: 60, head: -10 } },
         { at: 1, pose: { rightShoulder: 70, rightElbow: 60, leftShoulder: 30, leftElbow: 80, head: -10 } },
@@ -451,10 +451,16 @@ export function clipProgress(clip, time) {
     return clip.loop ? ((f % 1) + 1) % 1 : Math.max(0, Math.min(1, f));
 }
 
-// Joint angles for `clip` at `time` seconds into it.
+// Joint angles for `clip` at `time` seconds into it. (A clip with a `pose` works its joints out
+// from how far through it is, instead of from keys.)
 export function samplePose(clipName, time) {
     const clip = CLIPS[clipName] || CLIPS.idle;
     const at = clipProgress(clip, time);
+    if (clip.pose) {
+        const pose = Object.assign({}, STAND, clip.pose(at));
+        pose.bob *= BOB_SCALE;
+        return pose;
+    }
     let i = 0;
     while (i < clip.keys.length - 2 && at > clip.keys[i + 1].at) i++;
     const a = clip.keys[i], b = clip.keys[i + 1];
@@ -636,6 +642,58 @@ export function handPosition(pose, facing, which = "right") {
     return { x, y: y + a("bob") };
 }
 
+// Juggling three coconuts in a cascade: a toss every `beat` seconds, from one hand and then the
+// other. Each hand goes round a small loop once in two beats, the left half a turn behind the
+// right: out to the side to catch, down and in with the coconut, up to toss it from the inside.
+// A coconut rides in the hand for `carry` of the loop and is in the air for the rest of its
+// three beats, `rise` puppet units up at its highest, on its way to the other hand. `rest`:
+// where it lies on the hand, from the fingertips `handPosition` gives: in towards the palm, and up.
+export const JUGGLE = { beat: 0.4, carry: 0.5, rise: 48, rest: { inward: 2.5, up: 5.5 } };
+// A hand `turn` (0 to 1) round its loop from the catch: how far out from his middle, and how
+// high (puppet units from between his feet, y down). The toss leaves higher than the catch
+// comes in, and well inside it, so a coconut going up passes clear of the one coming down.
+function juggleHand(turn) {
+    const a = 2 * Math.PI * turn;
+    return { x: 31.5 + 6 * Math.cos(a), y: -62 + 5 * Math.sin(a + Math.PI / 6) };
+}
+// The shoulder and elbow angles, seen from the front, that put a hand there, the elbow below
+// the line from shoulder to hand.
+function armTo(hand) {
+    const dx = hand.x - BODY.shoulderX, dy = hand.y - BODY.shoulderY, upper = BODY.upperArm, fore = BODY.handReach;
+    const d = Math.max(Math.abs(upper - fore) + 0.01, Math.min(upper + fore - 0.01, Math.hypot(dx, dy)));
+    const shoulder = Math.atan2(dx, dy) - Math.acos((upper * upper + d * d - fore * fore) / (2 * upper * d));
+    const forearm = Math.atan2(hand.x - BODY.shoulderX - upper * Math.sin(shoulder), hand.y - BODY.shoulderY - upper * Math.cos(shoulder));
+    return { shoulder: shoulder * 180 / Math.PI, elbow: (forearm - shoulder) * 180 / Math.PI };
+}
+CLIPS.juggle = { duration: 2 * JUGGLE.beat, loop: true, pose: at => {
+    const right = armTo(juggleHand(at)), left = armTo(juggleHand(at + 0.5));
+    return { rightShoulder: right.shoulder, rightElbow: right.elbow, leftShoulder: left.shoulder, leftElbow: left.elbow,
+             head: -5 + 2 * Math.sin(2 * Math.PI * at) };
+} };
+
+// The three coconuts `time` seconds into the juggling, in puppet units from between his feet
+// as he faces us (y down): each in a hand, or on its way from where one hand let go of it to
+// where the other catches it.
+export function juggled(time) {
+    const { beat, carry, rise, rest } = JUGGLE, held = 2 * carry;
+    // (The right hand's coconut, so far round the loop; the left does the same, mirrored.)
+    const inHand = turn => {
+        const hand = handPosition(samplePose("juggle", turn * 2 * beat), "front", "right");
+        return { x: hand.x + rest.inward, y: hand.y - rest.up };
+    };
+    const out = [];
+    for (let i = 0; i < 3; i++) {
+        const beats = ((time / beat - 2 * i) % 6 + 6) % 6, b = beats % 3;
+        let at = b < held ? inHand(b / 2) : null;
+        if (!at) {
+            const from = inHand(carry), to = inHand(0), f = (b - held) / (3 - held);
+            at = { x: from.x + (-to.x - from.x) * f, y: from.y + (to.y - from.y) * f - 4 * rise * f * (1 - f) };
+        }
+        out.push({ x: beats < 3 ? at.x : -at.x, y: at.y });
+    }
+    return out;
+}
+
 // Part way (f, 0 to 1) from pose a to pose b, joint by joint (a joint either leaves out is at
 // rest, 0): the looks ease him from one thing into the next with it instead of snapping.
 export function mixPose(a, b, f) {
@@ -652,7 +710,7 @@ export function mixPose(a, b, f) {
 // "grumpy" (cross, but asleep).
 const CLIP_MOODS = { celebrate: "joy", dance: "joy", twist: "joy", disco: "joy", hula: "happy", kicks: "joy", jig: "joy", pump: "joy",
                      stepTouch: "happy", egypt: "happy", twirl: "joy", stomp: "joy", bow: "happy",
-                     jacks: "joy", juggle: "happy", startle: "surprised", fist: "angry",
+                     jacks: "joy", juggle: "happy", keepUp: "happy", startle: "surprised", fist: "angry",
                      facepalm: "sad", shrug: "sad", bonk: "pained", stretch: "sleepy", sleep: "asleep", drink: "happy",
                      slip: "surprised", tripped: "pained" };
 const ICON_MOODS = { heart: "happy", stars: "happy", music: "happy", sun: "happy", pizza: "joy", coconut: "happy", fish: "happy",

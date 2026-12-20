@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import "animation.mjs" as Animation
+import "face.mjs" as Face
 
 // The islander as a cut-out puppet: body parts hang from joints, and a pose is nothing but a
 // set of joint angles. `facing` picks the drawing: the front rig (also mirrored for the back,
@@ -56,8 +57,8 @@ Item {
     // Asleep: the hat tipped forward over the face (the side view, which lying down uses).
     property bool hatOver: false
     // How he feels (animation.mjs moodOf): his brows, eyes and mouth follow it. An open mouth
-    // (a grin, a gasp, a shout) shows dark through even a full beard; the quieter ones (a
-    // smile, a frown) only while his beard is short, and on her, in her lips' colour.
+    // (a grin, a gasp, a shout) shows dark, its top under his moustache; the quieter ones (a
+    // smile, a frown) are a line, on his skin or dark in his beard, and on her in her lips' colour.
     property string mood: "content"
     readonly property string face: blinking && !["asleep", "grumpy", "joy", "pained", "sleepy"].includes(mood) ? "blink" : mood
     // How open the eyes are (0 shut, 1 open), and whether shut eyes smile (overjoyed).
@@ -157,6 +158,11 @@ Item {
     readonly property real hairEnd: 8 + 12 * beardGrowth
     readonly property real hisHairEnd: -8 + 16 * hairGrowth
     readonly property color mouth: Qt.darker(skinShade, 1.3)
+    // His beard (face.mjs): how far it stands out from his jaw (0 while stubble), the mouth's
+    // line where it shows dark in a beard, and how much of a moustache he has.
+    readonly property real beardOut: Face.beardOut(beardFill)
+    readonly property color beardMouth: Qt.darker(beard, 1.6)
+    readonly property real whiskers: Math.max(0, Math.min(1, (beardFill - 0.3) / 0.4))
 
     readonly property bool isSide: facing === "left" || facing === "right"
     readonly property bool isBack: facing === "back"
@@ -259,12 +265,12 @@ Item {
         readonly property real open: rig.eyeOpen
         readonly property real h: 3.8 * open
         Rectangle {
-            readonly property real tall: 4.4 * Math.min(1, eye.open)
+            readonly property real tall: 3.4 * Math.min(1, eye.open)
             visible: eye.open > 0.15
-            x: -1.45 + eye.looking * 0.5; y: -tall / 2; width: 2.9; height: tall; radius: Math.min(width, height) / 2
+            x: -1 + eye.looking * 0.5; y: -tall / 2; width: 2; height: tall; radius: Math.min(width, height) / 2
             antialiasing: true
             color: rig.eye
-            Rectangle { visible: eye.open > 0.4; x: 1.4; y: 0.5; width: 1; height: 1.1; radius: 0.5; antialiasing: true; color: Qt.rgba(1, 1, 1, 0.9) }
+            Rectangle { visible: eye.open > 0.4; x: 1; y: 0.4; width: 0.8; height: 0.9; radius: 0.4; antialiasing: true; color: Qt.rgba(1, 1, 1, 0.9) }
         }
         Shape {
             preferredRendererType: rig.shapeRenderer
@@ -503,7 +509,9 @@ Item {
                 visible: !rig.woman && rig.hairGrowth > 0
                 preferredRendererType: rig.shapeRenderer
                 ShapePath {
-                    strokeColor: "transparent"
+                    strokeColor: rig.ink
+                    strokeWidth: rig.inkWidth
+                    joinStyle: ShapePath.RoundJoin
                     fillGradient: LinearGradient {
                         x1: -14; y1: 0; x2: 14; y2: 0
                         GradientStop { position: 0; color: rig.lit(rig.hair, 1.15) }
@@ -557,8 +565,18 @@ Item {
                 antialiasing: true
                 border.width: rig.inkWidth
                 border.color: rig.ink
-                color: rig.faceSkin
-                gradient: Ball { tone: rig.faceSkin }
+                // In shade down its right side and under the chin: the lit part is laid over
+                // it, up and to the left.
+                color: rig.shade(rig.faceSkin, 1.14)
+                Rectangle {
+                    x: rig.inkWidth
+                    y: rig.inkWidth
+                    width: 19.4
+                    height: 20.8
+                    radius: 9.7
+                    antialiasing: true
+                    color: rig.faceSkin
+                }
             }
             // A warm glow on the cheeks.
             Repeater {
@@ -587,68 +605,61 @@ Item {
                 }
             }
             Shape {
+                id: frontBeard
                 visible: !rig.isBack && !rig.woman
                 preferredRendererType: rig.shapeRenderer
-                // A smile, seen until his beard grows over it.
-                ShapePath {
-                    strokeColor: rig.beardFill < 0.9 && !rig.openMouth ? rig.mouth : "transparent"
-                    strokeWidth: 1.3
-                    fillColor: "transparent"
-                    capStyle: ShapePath.RoundCap
-                    PathSvg { path: rig.frontMouth }
-                }
+                readonly property var shape: Face.beardFront(rig.beardFill, rig.beardGrowth, rig.wet, rig.beardSwing, rig.beardDrop)
+                // His beard: stubble, faint on the skin, then standing out from his jaw and
+                // down in locks, lit on one side.
                 ShapePath {
                     strokeColor: "transparent"
                     fillGradient: LinearGradient {
-                        x1: 0; y1: -14; x2: 0; y2: 8
+                        x1: -11; y1: 0; x2: 23; y2: 0
                         GradientStop { position: 0; color: Qt.alpha(rig.lit(rig.beard, 1.12), rig.beardFill) }
                         GradientStop { position: rig.celAt; color: Qt.alpha(rig.lit(rig.beard, 1.12), rig.beardFill) }
                         GradientStop { position: rig.celAt + 0.001; color: Qt.alpha(rig.shade(rig.beard, 1.25), rig.beardFill) }
                         GradientStop { position: 1; color: Qt.alpha(rig.shade(rig.beard, 1.25), rig.beardFill) }
                     }
-                    PathSvg {
-                        path: {
-                            if (rig.beardFill <= 0)
-                                return ""
-                            const w = rig.wet, f = rig.wf
-                            return `M -12 -14 Q ${f(-12 + 1.5 * w)} -2 ${f(-6 + 2 * w)} ${f(1.5 + 1.5 * w)} Q 0 ${f(4 + 5 * w)} ${f(6 - 2 * w)} ${f(1.5 + 1.5 * w)} Q ${f(12 - 1.5 * w)} -2 12 -14 Q 9 -10 6 -10.5 Q 0 -8 -6 -10.5 Q -9 -10 -12 -14 Z`
-                        }
-                    }
+                    PathSvg { path: frontBeard.shape.fill }
                 }
+                // The ink round the outside of it.
                 ShapePath {
-                    strokeColor: "transparent"
-                    fillGradient: LinearGradient {
-                        x1: 0; y1: -14; x2: 0; y2: 8
-                        GradientStop { position: 0; color: rig.lit(rig.beard, 1.12) }
-                        GradientStop { position: rig.celAt; color: rig.lit(rig.beard, 1.12) }
-                        GradientStop { position: rig.celAt + 0.001; color: rig.shade(rig.beard, 1.25) }
-                        GradientStop { position: 1; color: rig.shade(rig.beard, 1.25) }
-                    }
-                    PathSvg {
-                        path: {
-                            if (rig.beardGrowth <= 0)
-                                return ""
-                            const g = rig.beardGrowth, w = rig.wet, f = rig.wf, n = 9 * (1 - 0.4 * w), sw = rig.beardSwing * g, dr = rig.beardDrop * g
-                            return `M ${f(-n)} -2 Q ${f(-n * (1 - 0.3 * w) + 0.4 * sw)} ${f(4 + 14 * g)} ${f(sw)} ${f(6 + 16 * g + 3 * w + dr)} Q ${f(n * (1 - 0.3 * w) + 0.4 * sw)} ${f(4 + 14 * g)} ${f(n)} -2 Z`
-                        }
-                    }
+                    strokeColor: Qt.alpha(rig.ink, rig.beardOut)
+                    strokeWidth: rig.inkWidth
+                    fillColor: "transparent"
+                    joinStyle: ShapePath.RoundJoin
+                    capStyle: ShapePath.RoundCap
+                    PathSvg { path: frontBeard.shape.edge }
                 }
-                // Strands brushed into the beard.
+                // Strands brushed into it.
                 ShapePath {
                     strokeColor: Qt.alpha(rig.shade(rig.beard, 1.4), 0.45 * rig.beardFill)
                     strokeWidth: 0.8
                     fillColor: "transparent"
                     capStyle: ShapePath.RoundCap
-                    PathSvg {
-                        path: rig.beardFill <= 0.2 ? "" : "M -10 -11 Q -9.6 -5 -6.4 -1 M -7.5 -9.5 Q -7 -4 -4 -0.4 M 10 -11 Q 9.6 -5 6.4 -1 M 7.5 -9.5 Q 7 -4 4 -0.4"
-                              + (rig.beardGrowth > 0.2 ? ` M -4 1 Q ${rig.wf(-3.5 + 0.4 * rig.beardSwing * rig.beardGrowth)} ${(4 + 13 * rig.beardGrowth).toFixed(1)} ${rig.wf(-1 + 0.85 * rig.beardSwing * rig.beardGrowth)} ${(6 + 15 * rig.beardGrowth).toFixed(1)} M 3.5 1 Q ${rig.wf(3 + 0.4 * rig.beardSwing * rig.beardGrowth)} ${(4 + 13 * rig.beardGrowth).toFixed(1)} ${rig.wf(1 + 0.85 * rig.beardSwing * rig.beardGrowth)} ${(6 + 15 * rig.beardGrowth).toFixed(1)}` : "")
-                    }
+                    PathSvg { path: frontBeard.shape.strands }
                 }
-                // His moustache.
+                // His mouth: on his skin, then dark in his beard, under the moustache.
+                ShapePath {
+                    strokeColor: rig.openMouth ? "transparent" : rig.beardFill < 0.5 ? rig.mouth : rig.beardMouth
+                    strokeWidth: rig.beardFill < 0.5 ? 1.3 : 1
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    PathSvg { path: rig.frontMouth }
+                }
+                // Open, it shows dark, its top under the moustache.
                 ShapePath {
                     strokeColor: "transparent"
-                    fillColor: Qt.alpha(rig.shade(rig.beard, 1.08), Math.max(0, Math.min(1, (rig.beardFill - 0.3) / 0.4)))
-                    PathSvg { path: "M -5.4 -8.6 Q -2.7 -10.4 0 -9.1 Q 2.7 -10.4 5.4 -8.6 Q 3.2 -7.4 0 -8.2 Q -3.2 -7.4 -5.4 -8.6 Z" }
+                    fillColor: rig.mouthInside
+                    PathSvg { path: rig.frontOpen }
+                }
+                // His moustache, lighter than the beard under it.
+                ShapePath {
+                    strokeColor: Qt.alpha(rig.ink, 0.35 * rig.whiskers)
+                    strokeWidth: rig.inkWidth * 0.6
+                    joinStyle: ShapePath.RoundJoin
+                    fillColor: Qt.alpha(rig.lit(rig.beard, 1.22), rig.whiskers)
+                    PathSvg { path: Face.MOUSTACHE_FRONT }
                 }
                 // The nose: a shadow down one side and under its tip.
                 ShapePath {
@@ -657,14 +668,14 @@ Item {
                     PathSvg { path: "M 0.4 -13.6 Q 2.4 -9.8 1.1 -9 Q -0.2 -8.5 -1.7 -9.2 Q -0.1 -9.8 0.4 -13.6 Z" }
                 }
             }
-            // An open mouth (over the beard), and his brows.
+            // Her open mouth, and the brows.
             Shape {
                 visible: !rig.isBack
                 preferredRendererType: rig.shapeRenderer
                 ShapePath {
                     strokeColor: rig.woman ? rig.lips : "transparent"
                     strokeWidth: 1.2
-                    fillColor: rig.mouthInside
+                    fillColor: rig.woman ? rig.mouthInside : "transparent"
                     PathSvg { path: rig.frontOpen }
                 }
                 ShapePath {
@@ -1038,7 +1049,9 @@ Item {
                     visible: rig.woman || rig.hairGrowth > 0
                     preferredRendererType: rig.shapeRenderer
                     ShapePath {
-                        strokeColor: "transparent"
+                        strokeColor: rig.woman ? "transparent" : rig.ink
+                        strokeWidth: rig.inkWidth
+                        joinStyle: ShapePath.RoundJoin
                         fillColor: rig.hair
                         PathSvg {
                             path: {
@@ -1052,14 +1065,15 @@ Item {
                 Rectangle { x: -4; y: -4; width: 8; height: 6; antialiasing: true; color: rig.faceShade }
                 // (The ink round his nose, behind his head: the nose itself is drawn over the head's line.)
                 Rectangle { x: 10.5 - rig.inkWidth; y: -15 - rig.inkWidth; width: 5 + 2 * rig.inkWidth; height: 5 + 2 * rig.inkWidth; radius: width / 2; antialiasing: true; color: rig.ink }
-                Rectangle { x: -11; y: -25.4; width: 24; height: 24.6; radius: 12; antialiasing: true; color: rig.faceSkin; gradient: Ball { tone: rig.faceSkin }
-                            border.width: rig.inkWidth; border.color: rig.ink }
-                // His ear.
+                // (In shade underneath: the lit part is laid over it, higher.)
+                Rectangle { x: -11; y: -25.4; width: 24; height: 24.6; radius: 12; antialiasing: true; color: rig.shade(rig.faceSkin, 1.14)
+                            border.width: rig.inkWidth; border.color: rig.ink
+                            Rectangle { x: rig.inkWidth + 0.6; y: rig.inkWidth; width: 22.8 - 2 * rig.inkWidth; height: 20.6; radius: width / 2; antialiasing: true; color: rig.faceSkin } }
+                // His ear (plain: at this size a hollow drawn in it reads as an eye).
                 Rectangle {
                     x: -3.4; y: -17.6; width: 5; height: 7.6; radius: 2.5; antialiasing: true
                     border.width: rig.inkWidth * 0.8; border.color: rig.ink
-                    gradient: Ball { tone: rig.faceShade }
-                    Rectangle { x: 1.4; y: 1.8; width: 2; height: 4; radius: 1; antialiasing: true; color: Qt.darker(rig.faceShade, 1.12) }
+                    color: rig.faceShade
                 }
                 Rectangle { x: 5; y: -11.2; width: 6; height: 3.6; radius: 1.8; antialiasing: true; color: Qt.rgba(0.92, 0.42, 0.38, 0.28) }
                 Rectangle { x: 10.5; y: -15; width: 5; height: 5; radius: 2.5; antialiasing: true; color: rig.faceSkin }
@@ -1075,25 +1089,39 @@ Item {
                     }
                 }
                 Shape {
+                    id: sideBeard
                     preferredRendererType: rig.shapeRenderer
+                    readonly property var shape: rig.woman ? ({ fill: "", edge: "", strands: "" })
+                                                           : Face.beardSide(rig.beardFill, rig.beardGrowth, rig.wet, rig.beardSwing, rig.beardDrop)
+                    // His beard, as from the front: lit in front, in shade at the back of it.
                     ShapePath {
                         strokeColor: "transparent"
                         fillGradient: LinearGradient {
-                            x1: 0; y1: -14; x2: 0; y2: 8
-                            GradientStop { position: 0; color: rig.woman ? "transparent" : Qt.alpha(rig.lit(rig.beard, 1.12), rig.beardFill) }
-                            GradientStop { position: rig.celAt; color: rig.woman ? "transparent" : Qt.alpha(rig.lit(rig.beard, 1.12), rig.beardFill) }
-                            GradientStop { position: rig.celAt + 0.001; color: rig.woman ? "transparent" : Qt.alpha(rig.shade(rig.beard, 1.25), rig.beardFill) }
-                            GradientStop { position: 1; color: rig.woman ? "transparent" : Qt.alpha(rig.shade(rig.beard, 1.25), rig.beardFill) }
+                            x1: 15; y1: 0; x2: -7; y2: 0
+                            GradientStop { position: 0; color: Qt.alpha(rig.lit(rig.beard, 1.12), rig.beardFill) }
+                            GradientStop { position: rig.celAt; color: Qt.alpha(rig.lit(rig.beard, 1.12), rig.beardFill) }
+                            GradientStop { position: rig.celAt + 0.001; color: Qt.alpha(rig.shade(rig.beard, 1.25), rig.beardFill) }
+                            GradientStop { position: 1; color: Qt.alpha(rig.shade(rig.beard, 1.25), rig.beardFill) }
                         }
-                        PathSvg { path: rig.beardFill <= 0 ? "" : "M -6 -13 Q -7 -4 -1 0.5 Q 6 3.5 11.5 -2 Q 13.5 -6 12 -9 Q 8 -8.5 5 -10 Q 1 -9 -2 -12 Q -4 -14 -6 -13 Z" }
+                        PathSvg { path: sideBeard.shape.fill }
                     }
                     ShapePath {
-                        strokeColor: "transparent"
-                        fillColor: rig.woman ? "transparent" : Qt.alpha(rig.shade(rig.beard, 1.08), Math.max(0, Math.min(1, (rig.beardFill - 0.3) / 0.4)))
-                        PathSvg { path: "M 7.2 -8.8 Q 10.4 -10.2 13 -8.6 Q 10.6 -7.5 7.2 -8.8 Z" }
+                        strokeColor: Qt.alpha(rig.ink, rig.beardOut)
+                        strokeWidth: rig.inkWidth
+                        fillColor: "transparent"
+                        joinStyle: ShapePath.RoundJoin
+                        capStyle: ShapePath.RoundCap
+                        PathSvg { path: sideBeard.shape.edge }
                     }
                     ShapePath {
-                        strokeColor: !rig.woman && rig.beardFill < 0.9 && !rig.openMouth ? rig.mouth : "transparent"
+                        strokeColor: Qt.alpha(rig.shade(rig.beard, 1.4), 0.45 * rig.beardFill)
+                        strokeWidth: 0.8
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathSvg { path: sideBeard.shape.strands }
+                    }
+                    ShapePath {
+                        strokeColor: rig.woman || rig.openMouth ? "transparent" : rig.beardFill < 0.5 ? rig.mouth : rig.beardMouth
                         strokeWidth: 1.2
                         fillColor: "transparent"
                         capStyle: ShapePath.RoundCap
@@ -1101,30 +1129,35 @@ Item {
                     }
                     ShapePath {
                         strokeColor: "transparent"
-                        fillGradient: LinearGradient {
-                            x1: 0; y1: -14; x2: 0; y2: 8
-                            GradientStop { position: 0; color: rig.woman ? "transparent" : rig.lit(rig.beard, 1.12) }
-                            GradientStop { position: rig.celAt; color: rig.woman ? "transparent" : rig.lit(rig.beard, 1.12) }
-                            GradientStop { position: rig.celAt + 0.001; color: rig.woman ? "transparent" : rig.shade(rig.beard, 1.25) }
-                            GradientStop { position: 1; color: rig.woman ? "transparent" : rig.shade(rig.beard, 1.25) }
-                        }
-                        PathSvg {
-                            path: {
-                                if (rig.beardGrowth <= 0)
-                                    return ""
-                                const g = rig.beardGrowth, w = rig.wet, f = rig.wf, sw = rig.beardSwing * g, dr = rig.beardDrop * g
-                                return `M ${f(0.5 * w)} -1 Q ${f(1 + w + 0.4 * sw)} ${f(6 + 13 * g)} ${f(7 - w + sw)} ${f(7 + 15 * g + 3 * w + dr)} Q ${f(11 - 3 * w + 0.4 * sw)} ${f(3 + 10 * g)} ${f(11 - 1.5 * w)} -3 Z`
-                            }
-                        }
+                        fillColor: rig.woman ? "transparent" : rig.mouthInside
+                        PathSvg { path: rig.sideOpen }
                     }
+                    ShapePath {
+                        strokeColor: rig.woman ? "transparent" : Qt.alpha(rig.ink, 0.35 * rig.whiskers)
+                        strokeWidth: rig.inkWidth * 0.6
+                        joinStyle: ShapePath.RoundJoin
+                        fillColor: rig.woman ? "transparent" : Qt.alpha(rig.lit(rig.beard, 1.22), rig.whiskers)
+                        PathSvg { path: Face.MOUSTACHE_SIDE }
+                    }
+                    // The hair on the back of his head; grown, it comes down over the nape too,
+                    // to meet his beard under the ear.
                     ShapePath {
                         strokeColor: "transparent"
                         fillColor: rig.hair
-                        PathSvg { path: "M -11 -12 Q -12.5 -20 -7 -24 Q 0 -26.5 6 -24 L 2 -21 Q -4 -20 -6 -12 Q -8 -9 -11 -12 Z" }
+                        // (The two overlap: filled as one.)
+                        fillRule: ShapePath.WindingFill
+                        PathSvg {
+                            path: {
+                                const cap = "M -11 -12 Q -12.5 -20 -7 -24 Q 0 -26.5 6 -24 L 2 -21 Q -4 -20 -6 -12 Q -8 -9 -11 -12 Z"
+                                if (rig.woman || rig.hairGrowth <= 0)
+                                    return cap
+                                const low = -13 + 6.4 * Math.min(1, rig.hairGrowth / 0.3), f = rig.wf
+                                return cap + ` M -11.2 -13 L -5.5 -13 L -4.6 ${f(low)} Q -7 ${f(low + 3)} -8.6 ${f(low + 1.5)} Q -10.8 ${f((low - 13) / 2)} -11.2 -13 Z`
+                            }
+                        }
                     }
                 }
-                // The eye (shut asleep, and the hat over it anyway), an open mouth over the beard,
-                // and the brow.
+                // The eye (shut asleep, and the hat over it anyway), her open mouth, and the brow.
                 Eye { visible: !rig.hatOver; x: 7.9; y: -14.6; across: 3.6; looking: 0.7 }
                 Rectangle { visible: rig.hatOver; x: 6; y: -16; width: 3.4; height: 1; antialiasing: true; color: rig.eye }
                 Shape {
@@ -1133,7 +1166,7 @@ Item {
                     ShapePath {
                         strokeColor: rig.woman ? rig.lips : "transparent"
                         strokeWidth: 1.1
-                        fillColor: rig.mouthInside
+                        fillColor: rig.woman ? rig.mouthInside : "transparent"
                         PathSvg { path: rig.sideOpen }
                     }
                     ShapePath {

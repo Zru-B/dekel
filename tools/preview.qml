@@ -234,9 +234,9 @@ ApplicationWindow {
         id: canvas
         anchors.fill: parent
         // (Painted small and scaled up on a big screen, as main.qml's `picture`.)
-        layer.enabled: scene.drawScale < 1
-        layer.textureSize: scene.layerSize(width, height)
-        layer.smooth: true
+        layer.enabled: width > 0 && height > 0
+        layer.textureSize: scene.pictureSize(width, height)
+        layer.smooth: scene.drawScale < 1
 
         // The picture this window shows a part of, as main.qml shares one over a row of screens
         // of different heights.

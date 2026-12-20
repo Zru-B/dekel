@@ -27,12 +27,12 @@ degrees, and 0.6 put for a colour it doesn't give. Nothing of the figures themse
 
 ## Hash without Sine
 
-Twelve of the files in `contents/ui/shaders` (and the `.qsb` files compiled from them) use
+Thirteen of the files in `contents/ui/shaders` (and the `.qsb` files compiled from them) use
 functions from [Hash without Sine](https://www.shadertoy.com/view/4djSRW) by David Hoskins,
-some under other names: `beams.frag`, `cumulus.frag`, `figurelight.frag`, `finishanime.frag`,
-`paintsea.frag`, `paintsky.frag`, `rain.frag`, `rainrings.glsl`, `shallows.frag`, `shore.frag`,
-`smoke.frag` and `washmap.frag`.
-`lagoonrain.frag` includes `rainrings.glsl`.
+some under other names: `beams.frag`, `cumulus.frag`, `dice.frag`, `figurelight.frag`,
+`finishanime.frag`, `netcells.frag`, `paintsky.frag`, `rain.frag`, `rainrings.glsl`,
+`shore.frag`, `smoke.frag`, `washmap.frag` and `waves.frag`.
+`lagoonrain.frag` and `paintsea.frag` include `rainrings.glsl`.
 
 It is under the MIT licence, as the top of its code on that page says; the copyright and
 permission notice are in [LICENSES/MIT.txt](LICENSES/MIT.txt). Code under the MIT licence can

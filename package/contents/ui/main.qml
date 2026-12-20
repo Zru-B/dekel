@@ -425,14 +425,17 @@ WallpaperItem {
         onTriggered: root.now = Date.now()
     }
 
-    // The picture: on a screen with more pixels than 3200 × 1800, in a layer of its own,
-    // painted at the scene's drawScale and scaled up to fill the screen (Scene.drawScale).
+    // The picture, finished, kept in a layer of its own. Qt draws the window once more after every
+    // frame in which a layer within it changed, with nothing new to show: kept, the picture is
+    // only copied then, not finished all over again (a fifth of the GPU's work). And on a screen
+    // with more pixels than 3200 × 1800 it is painted at the scene's drawScale and scaled up to
+    // fill the screen (Scene.drawScale); else laid down pixel for pixel, unsmoothed.
     Item {
         id: picture
         anchors.fill: parent
-        layer.enabled: scene.drawScale < 1
-        layer.textureSize: scene.layerSize(width, height)
-        layer.smooth: true
+        layer.enabled: width > 0 && height > 0
+        layer.textureSize: scene.pictureSize(width, height)
+        layer.smooth: scene.drawScale < 1
 
         Scene {
             id: scene

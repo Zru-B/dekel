@@ -45,7 +45,9 @@ Item {
         // The island and all on it alone, and what else the finish needs: the clock for what
         // drifts, the light's side and height, the haze's colour.
         property var fg: islandFront
-        property var beams: beamTable
+        property var flareMap: flareTable
+        property var lensMap: lensTable
+        property var dice: diceTable
         property var washMap: washTable
         property var glowMap: glowTable
         property real time: scene.animationTime
@@ -53,10 +55,15 @@ Item {
         // Fog: the thin veil of it between us and the island (the thick of it lies behind).
         property real fog: look.fog
         property color mist: look.mist
-        property real sunUp: look.sunUp * look.sunlight
+        // How much of the sun's beams, glow and ghosts there is: when the sun is up and on screen,
+        // or just off it.
+        property real flare: {
+            const x = look.sunX / Math.max(1, look.width), y = look.sunY / Math.max(1, look.height)
+            return look.sunUp * look.sunlight * (1 - look.night) * Sky.smoothstep(-0.25, 0.05, Math.min(x, 1 - x, y, horizon - y))
+        }
         property real horizon: look.horizonY / Math.max(1, look.height)
         property color hazeColor: Qt.tint(look.pal.skyBottom, Qt.alpha(look.pal.halo, 0.35 * look.lowSun))
-        property color warm: Qt.tint(look.pal.halo, Qt.rgba(1, 0.78, 0.5, 0.5))
+        property color warm: look.sunWarmth
         property color ink: look.inkColor
         property color foamTone: look.surfFoam
         // (The front shore's arc, its centre and radii, and how wide a band along it is sand,
@@ -65,7 +72,6 @@ Item {
         property real shoreBand: look.islandH * 0.23
         property size size: Qt.size(look.width, look.height)
         property real night: look.night
-        property point sunPos: Qt.point(look.sunX, look.sunY)
         // How much of the sun a cloud in front of it hides (0 to 1).
         property real shaded: look.sunShaded
         property real bloom: 0.7 - 0.3 * look.night
@@ -97,8 +103,102 @@ Item {
         }
     }
 
-    // The sun's beams all the way round it, painted once into a strip that the finish looks up
-    // by angle (shaders/beams.frag), rather than worked out at every pixel of every frame.
+    // ---- tables ----------------------------------------------------------------------------
+    // What lies still, or changes slowly, or needs few pixels, is painted apart into a texture
+    // that the shaders over the whole screen look up, rather than work it out at every pixel of
+    // every frame. Each is a sheet, painted again only when something it is given changes, and
+    // the table that holds it.
+    component Table: ShaderEffectSource {
+        visible: false
+        hideSource: true
+    }
+
+    // Random numbers (shaders/dice.frag).
+    ShaderEffect {
+        id: diceSheet
+        width: 256
+        height: 256
+        fragmentShader: "../shaders/dice.frag.qsb"
+        blending: false
+    }
+    Table {
+        id: diceTable
+        sourceItem: diceSheet
+        textureSize: Qt.size(256, 256)
+        wrapMode: ShaderEffectSource.Repeat
+    }
+    // The noises the water is drawn with (shaders/waves.frag). (In half floats: the water's
+    // shapes are edges cut through them, which eight bits' steps would roughen.)
+    ShaderEffect {
+        id: waveSheet
+        width: 512
+        height: 512
+        fragmentShader: "../shaders/waves.frag.qsb"
+        blending: false
+    }
+    Table {
+        id: waveTable
+        sourceItem: waveSheet
+        textureSize: Qt.size(512, 512)
+        format: ShaderEffectSource.RGBA16F
+        wrapMode: ShaderEffectSource.Repeat
+    }
+    // The cells of the nets on the water (shaders/netcells.frag), which keep time with it: the
+    // sea's net of light and the lace of foam round the island; and the shallows' two nets of
+    // light. (Their turns kept small, as a sine's argument on the GPU must be.)
+    ShaderEffect {
+        id: seaNetSheet
+        width: 64
+        height: 64
+        fragmentShader: "../shaders/netcells.frag.qsb"
+        blending: false
+        property point turn: Qt.point(look.waterTime * 0.5 % (2 * Math.PI), look.waterTime * 0.15 % (2 * Math.PI))
+    }
+    Table {
+        id: seaNetTable
+        sourceItem: seaNetSheet
+        textureSize: Qt.size(64, 64)
+        wrapMode: ShaderEffectSource.Repeat
+    }
+    ShaderEffect {
+        id: shallowsNetSheet
+        width: 64
+        height: 64
+        fragmentShader: "../shaders/netcells.frag.qsb"
+        blending: false
+        property point turn: Qt.point(look.waterTime * 0.55 % (2 * Math.PI), (look.waterTime * 0.7 + 2) % (2 * Math.PI))
+    }
+    Table {
+        id: shallowsNetTable
+        sourceItem: shallowsNetSheet
+        textureSize: Qt.size(64, 64)
+        wrapMode: ShaderEffectSource.Repeat
+    }
+    // Where the sea's glints lie (shaders/glintmap.frag). (Read texel for pixel: between two
+    // texels the numbers that set two glints' twinkling would mix into a third's.)
+    ShaderEffect {
+        id: glintSheet
+        width: look.width
+        height: look.height - look.horizonY
+        fragmentShader: "../shaders/glintmap.frag.qsb"
+        blending: false
+        property size size: Qt.size(width, height)
+        property real sunX: look.sunX
+        property real moonX: look.moonX
+        // (In steps: a cloud crossing the sun changes these in every frame it takes.)
+        function stepped(shine) { return Math.round(Sky.smoothstep(0, 0.05, shine) * 16) / 16 }
+        property real sunOn: stepped(Math.max(water.sunGlint, 0.6 * (1 - look.night) * look.sunlight))
+        property real moonOn: stepped(0.7 * water.moonGlint)
+        property real worldOffset: look.worldOffset
+        property var dice: diceTable
+    }
+    Table {
+        id: glintTable
+        sourceItem: glintSheet
+        textureSize: scene.layerSize(glintSheet.width, glintSheet.height)
+        smooth: false
+    }
+    // The sun's beams all the way round it, as a strip by angle (shaders/beams.frag).
     ShaderEffect {
         id: beamStrip
         width: 2048
@@ -106,16 +206,48 @@ Item {
         fragmentShader: "../shaders/beams.frag.qsb"
         blending: false
     }
-    ShaderEffectSource {
+    Table {
         id: beamTable
-        visible: false
         sourceItem: beamStrip
-        hideSource: true
         textureSize: Qt.size(2048, 1)
         wrapMode: ShaderEffectSource.Repeat
     }
-    // And the unevenness of the paint behind the island, painted once over the screen at half
-    // its resolution (shaders/washmap.frag).
+    // And laid out over the screen, with the glow round the sun (shaders/flaremap.frag). (In half
+    // floats: so faint a light in eight bits would fall off in visible steps.)
+    readonly property color sunWarmth: Qt.tint(pal.halo, Qt.rgba(1, 0.78, 0.5, 0.5))
+    ShaderEffect {
+        id: flareSheet
+        width: look.width
+        height: look.height
+        fragmentShader: "../shaders/flaremap.frag.qsb"
+        blending: false
+        property size size: Qt.size(look.width, look.height)
+        property point sunPos: Qt.point(look.sunX, look.sunY)
+        property color warm: look.sunWarmth
+        property var beams: beamTable
+    }
+    Table {
+        id: flareTable
+        sourceItem: flareSheet
+        textureSize: Qt.size(Math.max(1, Math.ceil(look.width / 2)), Math.max(1, Math.ceil(look.height / 2)))
+        format: ShaderEffectSource.RGBA16F
+    }
+    // The flare's ghosts and the vignette (shaders/lensmap.frag).
+    ShaderEffect {
+        id: lensSheet
+        width: look.width
+        height: look.height
+        fragmentShader: "../shaders/lensmap.frag.qsb"
+        blending: false
+        property size size: Qt.size(look.width, look.height)
+        property point sunPos: Qt.point(look.sunX, look.sunY)
+    }
+    Table {
+        id: lensTable
+        sourceItem: lensSheet
+        textureSize: Qt.size(Math.max(1, Math.ceil(look.width / 2)), Math.max(1, Math.ceil(look.height / 2)))
+    }
+    // The unevenness of the paint behind the island, and the haze over it (shaders/washmap.frag).
     ShaderEffect {
         id: washSheet
         width: look.width
@@ -123,12 +255,11 @@ Item {
         fragmentShader: "../shaders/washmap.frag.qsb"
         blending: false
         property size size: Qt.size(look.width, look.height)
+        property real horizon: look.horizonY / Math.max(1, look.height)
     }
-    ShaderEffectSource {
+    Table {
         id: washTable
-        visible: false
         sourceItem: washSheet
-        hideSource: true
         textureSize: Qt.size(Math.max(1, Math.ceil(look.width / 2)), Math.max(1, Math.ceil(look.height / 2)))
     }
 
@@ -1350,6 +1481,7 @@ Item {
 
     // ---- sea -------------------------------------------------------------------------------
     ShaderEffect {
+        id: water
         y: look.horizonY
         width: parent.width
         height: parent.height - look.horizonY
@@ -1375,6 +1507,9 @@ Item {
         property real worldOffset: look.worldOffset
         property real time: look.waterTime
         property real night: look.night
+        property var waves: waveTable
+        property var netCells: seaNetTable
+        property var glints: glintTable
         // (How much rain is falling on it: the rings the drops make.)
         property real rain: scene.weather.rain * (0.65 + 0.35 * scene.weather.storm)
     }
@@ -1531,7 +1666,11 @@ Item {
             layer.enabled: visible
             layer.textureSize: scene.layerSize(width, height)
             property size size: Qt.size(width, height)
-            property real time: visible ? Math.floor((look.islandClock % 86400) * 15) / 15 : 0
+            property real time: visible ? look.waterTime : 0
+            property var waves: waveTable
+            property var lightCells: shallowsNetTable
+            property var laceCells: seaNetTable
+            property var dice: diceTable
             property real strength: 0.55 * (1 - 0.85 * look.night) * (1 - 0.6 * look.cover) * (1 - 0.8 * look.fog)
             // (A line of foam where the sandy shallows drop off, round the wet sand's edge; its
             // lower half the arc of the front shore, `ringLow`.)

@@ -11,7 +11,7 @@
         "Description": "An accidental islander on a small island in a summer sea, following real time.",
         "Icon": "preferences-desktop-wallpaper",
         "License": "GPL-3.0-only",
-        "Version": "1.1"
+        "Version": "1.2"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
 }

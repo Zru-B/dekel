@@ -55,6 +55,12 @@ function ramp(value, from, to) {
     return Math.max(0, Math.min(1, (value - from) / (to - from)));
 }
 
+// The same, easing in and out, as the shaders' own smoothstep does.
+export function smoothstep(from, to, value) {
+    const k = ramp(value, from, to);
+    return k * k * (3 - 2 * k);
+}
+
 export function starAmount(sunElevation) {
     return 1 - ramp(sunElevation, -12, -4);
 }

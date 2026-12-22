@@ -18,11 +18,10 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     vec2 size;
     float night;
-    vec2 sunPos;
     float shaded;
+    float flare;
     float bloom;
     float time;
-    float sunUp;
     float horizon;
     vec4 hazeColor;
     vec4 warm;
@@ -40,13 +39,17 @@ layout(std140, binding = 0) uniform buf {
 
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D fg;
-// The sun's beams round it, by angle (beams.frag): red how bright, the rest their tint.
-layout(binding = 3) uniform sampler2D beams;
-// The noise of the paint behind the island, over the screen (washmap.frag).
+// The sun's beams and glow over the screen, half its resolution (flaremap.frag).
+layout(binding = 3) uniform sampler2D flareMap;
+// The noise of the paint behind the island and the haze over it, over the screen (washmap.frag).
 layout(binding = 4) uniform sampler2D washMap;
 // The glow round the brightest things, a quarter of the screen's resolution (glow.frag), as a
 // share of the most there can be.
 layout(binding = 5) uniform sampler2D glowMap;
+// The flare's ghosts, at three times their light, and the vignette (lensmap.frag).
+layout(binding = 6) uniform sampler2D lensMap;
+// Random numbers (dice.frag).
+layout(binding = 7) uniform sampler2D dice;
 
 float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -74,24 +77,6 @@ float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
 vec3 saturate3(vec3 c, float s) { return mix(vec3(luma(c)), c, s); }
 
-// A ghost of the flare: a soft disc with a brighter rim, `r` pixels across, at `at`.
-float ghost(vec2 px, vec2 at, float r) {
-    float d = length(px - at) / r;
-    return smoothstep(1.0, 0.75, d) * (0.35 + 0.65 * smoothstep(0.55, 0.95, d));
-}
-
-// The same, iridescent: its rim split into the colours, red outermost.
-// (Nothing beyond its outermost rim: there the screen is spared the three discs.)
-vec3 iris(vec2 px, vec2 at, float r) {
-    if (length(px - at) >= r * 1.06)
-        return vec3(0.0);
-    return vec3(ghost(px, at, r * 1.06), ghost(px, at, r), ghost(px, at, r * 0.94)) * vec3(1.0, 0.95, 1.05);
-}
-
-// The beams in direction `ang` (radians), from the strip (which wraps round, so there is no
-// seam where the angle does).
-vec4 beamAt(float ang) { return texture(beams, vec2(ang / 6.2831853 + 0.5, 0.5)); }
-
 void main() {
     vec2 uv = qt_TexCoord0;
     vec2 px = uv * size;
@@ -106,14 +91,13 @@ void main() {
     // short of 0.6; in front, where there is any. The same texture() in a branch as below.)
     vec3 wash = vec3(0.0);
     if (solid < 0.6) {
-        vec3 uneven = texture(washMap, uv).rgb;
+        vec4 uneven = texture(washMap, uv);
         vec2 bleed = (uneven.rg - 0.5) * 2.4 * scale;
         wash = texture(source, uv + bleed / size).rgb;
         // The paint very slightly uneven, in broad soft patches.
         wash *= 1.0 + (uneven.b - 0.5) * 0.03;
         // Atmospheric perspective: haze thickening towards the horizon.
-        float y = uv.y;
-        float hz = exp(-abs(y - horizon) * 22.0) * (0.45 - 0.25 * night);
+        float hz = uneven.a * (0.45 - 0.25 * night);
         wash = mix(wash, hazeColor.rgb, hz * 0.35);
     }
 
@@ -167,46 +151,30 @@ void main() {
     // them; fading by night, when it would stand out against the dark), laid on the picture as
     // it is painted, before the light and the grade. (Here rather than as full-screen layers of
     // their own, which would each cost a blend over the whole screen every frame.)
-    float vr = length(px - size * vec2(0.5, 0.55)) / (length(size) * 0.62);
-    c = mix(c, vignette.rgb, 0.08 * clamp((vr - 0.55) / 0.45, 0.0, 1.0));
-    vec2 gp = floor(uv * pixels);
-    c = mix(c, vec3(hash(gp) * 0.6 + hash(floor(gp / 2.0) + 17.0) * 0.4), grain);
+    vec4 lens = texture(lensMap, uv);
+    c = mix(c, vignette.rgb, 0.08 * lens.a);
+    c = mix(c, vec3(0.14 + 0.72 * texture(dice, uv * pixels / 256.0).r), grain);
 
     // ---- light ------------------------------------------------------------------------------
     // Bloom: the brightest things in the sky and on the sea glow softly (glow.frag).
     c += texture(glowMap, uv).rgb * 0.06 * bloom * 3.0;
     // The sun's light: a broad warm glow round it over the sky; soft beams fanning out from it
     // across the picture, their edges split into faint rainbows; and iridescent ghosts strung
-    // along the line through the middle of the screen. When the sun is up and on screen (or
-    // just off it).
-    vec2 sp = sunPos;
-    float inView = smoothstep(-0.25, 0.05, min(min(sp.x / size.x, 1.0 - sp.x / size.x), min(sp.y / size.y, horizon - sp.y / size.y)));
-    float flare = sunUp * inView * (1.0 - night);
+    // along the line through the middle of the screen. `flare` is how much of it there is: all
+    // when the sun is up and on screen, less as it leaves (and with cloud, fog and night).
     if (flare > 0.01) {
-        vec2 d = px - sp;
-        float dist = length(d) / size.y;
-        // (Less over what is already bright, the clouds by the sun: it would bleach them.)
-        // (Faint: the sky paints its own glow, behind the clouds.)
-        c = mix(c, warm.rgb, exp(-dist * 1.7) * 0.1 * flare * (1.0 - shaded) * (1.0 - 0.6 * solid) * (uv.y < horizon ? 1.0 : 0.5));
-        // The beams: broad and soft, reaching right across the picture, each with a rainbow
-        // along its edges (the colours read a little apart), laid on as light is (never darker,
-        // never past white). Fainter over the sea, and where they cross the island; and, faint,
-        // still there with the sun behind a cloud, as rays from behind its edge (the glow and
-        // the ghosts, which need the sun itself, go).
-        float ang = atan(d.y, d.x);
-        vec4 mid = beamAt(ang);
-        vec3 rays = vec3(beamAt(ang - 0.04).r, mid.r, beamAt(ang + 0.04).r);
-        float reach = exp(-dist * 0.85) * smoothstep(0.04, 0.3, dist);
-        vec3 tint = mix(mix(warm.rgb, vec3(1.0), 0.6), mid.gba, 0.26);
-        vec3 bl = tint * rays * reach * flare * (1.0 - 0.6 * shaded) * 0.44 * (1.0 - 0.6 * solid) * (uv.y < horizon ? 1.0 : 0.6);
-        c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(bl, 0.0, 1.0));
-        // Ghosts of the flare, strung along the line through the middle of the screen.
-        vec2 axis = size * 0.5 - sp;
-        float ghosts = flare * (1.0 - shaded) * (1.0 - 0.8 * solid);
-        c += iris(px, sp + axis * 0.55, 40.0 * scale) * 0.12 * ghosts;
-        c += iris(px, sp + axis * 0.85, 22.0 * scale) * 0.13 * ghosts;
-        c += iris(px, sp + axis * 1.3, 66.0 * scale) * 0.08 * ghosts;
-        c += iris(px, sp + axis * 1.65, 15.0 * scale) * 0.13 * ghosts;
+        vec4 light = texture(flareMap, uv);
+        bool sky = uv.y < horizon;
+        // (The glow less over what is already bright, the clouds by the sun: it would bleach
+        // them. And faint: the sky paints its own glow, behind the clouds.)
+        c = mix(c, warm.rgb, light.a * flare * (1.0 - shaded) * (1.0 - 0.6 * solid) * (sky ? 1.0 : 0.5));
+        // The beams are laid on as light is (never darker, never past white). Fainter over the
+        // sea, and where they cross the island; and, faint, still there with the sun behind a
+        // cloud, as rays from behind its edge (the glow and the ghosts, which need the sun
+        // itself, go).
+        vec3 beams = light.rgb * flare * (1.0 - 0.6 * shaded) * (1.0 - 0.6 * solid) * (sky ? 1.0 : 0.6);
+        c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(beams, 0.0, 1.0));
+        c += lens.rgb / 3.0 * flare * (1.0 - shaded) * (1.0 - 0.8 * solid);
     }
 
     // ---- grade: vibrant and clear --------------------------------------------------------------

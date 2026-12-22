@@ -48,10 +48,14 @@ test("every large layer is painted at the draw scale", () => {
     assert.match(look, /property size pixels: Qt\.size\(Math\.round\(scene\.physicalWidth \* scene\.drawScale\), Math\.round\(scene\.physicalHeight \* scene\.drawScale\)\)/);
 });
 
-test("the whole picture is laid in one more layer, scaled up only on a big screen", () => {
+// Kept, finished, in a layer of its own, whatever the screen: the window is drawn once more after
+// every frame, and without it that draws the whole finish again. At the screen's own size it must
+// land pixel for pixel: so its texture is exactly the screen's, and is not smoothed.
+test("the whole picture is kept in one more layer, scaled up only on a big screen", () => {
     for (const [name, qml] of [["main.qml", main], ["preview.qml", preview]]) {
-        assert.match(qml, /layer\.enabled: scene\.drawScale < 1\n\s*layer\.textureSize: scene\.layerSize\(width, height\)\n\s*layer\.smooth: true/, name);
+        assert.match(qml, /layer\.enabled: width > 0 && height > 0\n\s*layer\.textureSize: scene\.pictureSize\(width, height\)\n\s*layer\.smooth: scene\.drawScale < 1/, name);
     }
+    assert.match(scene, /function pictureSize\(w, h\) \{\s*return Qt\.size\(Math\.max\(1, Math\.round\(w \* dpr \* drawScale\)\), Math\.max\(1, Math\.round\(h \* dpr \* drawScale\)\)\)/);
     // (The scene and the cover over it, inside it.)
     assert.match(main, /id: picture[\s\S]*?Scene \{\s*id: scene[\s\S]*?CoverEffect \{\s*anchors\.fill: scene/);
 });

@@ -28,7 +28,7 @@ test("the finish lays the near fog over the picture last, after the ink and the 
 
 test("the sun's beams, glints and shadows go by the light that gets through cloud and fog alike", () => {
     assert.match(look, /readonly property real sunlight: \(1 - cover\) \* \(1 - fog\)/);
-    for (const what of ["property real sunUp: look.sunUp * look.sunlight", "property real clear: look.sunlight",
+    for (const what of ["return look.sunUp * look.sunlight * (1 - look.night) * Sky.smoothstep(", "property real clear: look.sunlight",
                         "property real sunGlint: look.sunUp * look.sunlight", "property real moonGlint: 0.8 * look.sunlight", "sunUp * sunlight * (1 - 0.85 * sunShaded)"])
         assert.ok(look.includes(what), what);
 });
@@ -37,6 +37,6 @@ test("the sun's beams, glints and shadows go by the light that gets through clou
 // warm glow and the lens ghosts shine on at full strength with the sun behind a cloud.
 test("with the sun behind a cloud, its glow and ghosts go, and the beams fade to faint rays", () => {
     assert.ok(look.includes("property real shaded: look.sunShaded"));
-    for (const what of ["0.1 * flare * (1.0 - shaded)", "flare * (1.0 - 0.6 * shaded) * 0.44", "float ghosts = flare * (1.0 - shaded)"])
+    for (const what of ["light.a * flare * (1.0 - shaded)", "light.rgb * flare * (1.0 - 0.6 * shaded)", "lens.rgb / 3.0 * flare * (1.0 - shaded)"])
         assert.ok(finish.includes(what), what);
 });

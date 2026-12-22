@@ -45,7 +45,7 @@ Item {
     readonly property int physicalHeight: Math.round(height * dpr)
     // The share of the screen's pixels across that the picture is painted with (world/
     // screens.mjs): below 1 on a big screen. Every large layer is sized by layerSize(), and the
-    // caller lays the whole picture in one more layer at the same scale (see main.qml), so it is
+    // caller keeps the whole picture in one more layer at the same scale (see main.qml), so it is
     // painted small throughout and scaled up only once.
     readonly property real drawScale: Screens.drawScale(physicalWidth, physicalHeight)
     // The texture size of a layer over an item `w` × `h` (logical pixels) at drawScale. (0 × 0,
@@ -53,6 +53,11 @@ Item {
     function layerSize(w, h) {
         return drawScale < 1 ? Qt.size(Math.max(1, Math.ceil(w * dpr * drawScale)), Math.max(1, Math.ceil(h * dpr * drawScale)))
                              : Qt.size(0, 0)
+    }
+    // The pixels the whole picture is painted with, for the layer it is kept in (`w` × `h` its
+    // logical size).
+    function pictureSize(w, h) {
+        return Qt.size(Math.max(1, Math.round(w * dpr * drawScale)), Math.max(1, Math.round(h * dpr * drawScale)))
     }
     // A fixed time of day (the setting): the moment the sky stays at, in epoch seconds, or 0 to
     // follow the clock. The sun, moon and stars and his day and night follow `skyNow`; his

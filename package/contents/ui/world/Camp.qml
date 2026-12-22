@@ -125,57 +125,68 @@ Item {
         x: at.x
         y: at.y
 
-        Lit {
-            bounds: Qt.rect(group.box.x * group.k, group.box.y * group.k, group.box.width * group.k, group.box.height * group.k)
-            layer.effect: SceneryLight {
-                look: camp.look
-                atX: camp.look.islandX + group.x
-                reach: 5 * group.k
-                ground: -group.box.y / group.box.height
-                lift: 14 / group.box.height
-                occlusion: 0.25
-            }
-            Repeater {
-                // (The same parts worked out again are not drawn again.)
-                readonly property var memo: ({})
-                model: Steady.keep(memo, "parts", group.parts)
-                delegate: Shape {
-                    required property var modelData
-                    // Solid pieces inked round; lines drawn darker, towards the ink.
-                    readonly property bool inkIt: !!modelData.fill && !modelData.fade && !modelData.plain && modelData.fill !== "shade"
-                    scale: group.k
-                    transformOrigin: Item.TopLeft
-                    preferredRendererType: camp.renderer
-                    ShapePath {
-                        fillColor: modelData.fill ? camp.color(modelData.fill) : "transparent"
-                        // Lit from above, deepening towards the ground; or a shade that
-                        // fades out (`fade`).
-                        fillGradient: modelData.fill ? (modelData.fade ? faded : painted) : null
-                        readonly property var painted: LinearGradient {
-                            x1: 0; y1: -90; x2: 0; y2: 0
-                            GradientStop { position: 0; color: Qt.lighter(camp.color(modelData.fill || "wood"), 1.14) }
-                            GradientStop { position: 1; color: Qt.darker(camp.color(modelData.fill || "wood"), 1.12) }
+        // (Lit, it is kept as a picture: the light on it turns with the sun, not from frame to
+        // frame, and reading its outline for the light is the costly part. Such a group stands
+        // where the island point puts it, neither moved nor scaled by anything it is in.)
+        Kept {
+            on: group.box.width > 0
+            grid: camp.look.frontGrid
+            pixels: camp.look.frontPixels
+            from: Qt.point(camp.look.islandX + group.x, camp.look.islandBase + group.y)
+            bounds: Qt.rect(group.box.x * group.k - 2, group.box.y * group.k - 2, group.box.width * group.k + 4, group.box.height * group.k + 4)
+
+            Lit {
+                bounds: Qt.rect(group.box.x * group.k, group.box.y * group.k, group.box.width * group.k, group.box.height * group.k)
+                layer.effect: SceneryLight {
+                    look: camp.look
+                    atX: camp.look.islandX + group.x
+                    reach: 5 * group.k
+                    ground: -group.box.y / group.box.height
+                    lift: 14 / group.box.height
+                    occlusion: 0.25
+                }
+                Repeater {
+                    // (The same parts worked out again are not drawn again.)
+                    readonly property var memo: ({})
+                    model: Steady.keep(memo, "parts", group.parts)
+                    delegate: Shape {
+                        required property var modelData
+                        // Solid pieces inked round; lines drawn darker, towards the ink.
+                        readonly property bool inkIt: !!modelData.fill && !modelData.fade && !modelData.plain && modelData.fill !== "shade"
+                        scale: group.k
+                        transformOrigin: Item.TopLeft
+                        preferredRendererType: camp.renderer
+                        ShapePath {
+                            fillColor: modelData.fill ? camp.color(modelData.fill) : "transparent"
+                            // Lit from above, deepening towards the ground; or a shade that
+                            // fades out (`fade`).
+                            fillGradient: modelData.fill ? (modelData.fade ? faded : painted) : null
+                            readonly property var painted: LinearGradient {
+                                x1: 0; y1: -90; x2: 0; y2: 0
+                                GradientStop { position: 0; color: Qt.lighter(camp.color(modelData.fill || "wood"), 1.14) }
+                                GradientStop { position: 1; color: Qt.darker(camp.color(modelData.fill || "wood"), 1.12) }
+                            }
+                            readonly property var faded: LinearGradient {
+                                x1: 0; y1: modelData.fade ? modelData.fade[0] : 0; x2: 0; y2: modelData.fade ? modelData.fade[1] : 1
+                                GradientStop { position: 0; color: camp.color(modelData.fill || "eave") }
+                                GradientStop { position: 0.45; color: Qt.alpha(camp.color(modelData.fill || "eave"), camp.eaves * 0.45) }
+                                GradientStop { position: 1; color: Qt.alpha(camp.color(modelData.fill || "eave"), 0) }
+                            }
+                            strokeColor: inkIt ? camp.look.inkColor
+                                : modelData.stroke ? Qt.tint(camp.color(modelData.stroke), Qt.alpha(camp.look.inkColor, 0.55)) : "transparent"
+                            strokeWidth: inkIt ? camp.look.inkWidth / group.k : (modelData.stroke ? modelData.width : 0)
+                            capStyle: ShapePath.FlatCap
+                            joinStyle: inkIt ? ShapePath.RoundJoin : ShapePath.MiterJoin
+                            PathSvg { path: modelData.d }
                         }
-                        readonly property var faded: LinearGradient {
-                            x1: 0; y1: modelData.fade ? modelData.fade[0] : 0; x2: 0; y2: modelData.fade ? modelData.fade[1] : 1
-                            GradientStop { position: 0; color: camp.color(modelData.fill || "eave") }
-                            GradientStop { position: 0.45; color: Qt.alpha(camp.color(modelData.fill || "eave"), camp.eaves * 0.45) }
-                            GradientStop { position: 1; color: Qt.alpha(camp.color(modelData.fill || "eave"), 0) }
+                        // The grain of the wood in a plank or a post.
+                        ShapePath {
+                            strokeColor: Qt.alpha(camp.look.inkColor || "black", 0.55)
+                            strokeWidth: camp.look.inkWidth * 0.75 / group.k
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathSvg { path: inkIt && (modelData.fill === "wood" || modelData.fill === "woodDark" || modelData.fill === "wallSide") ? Inked.grain(modelData.d, modelData.d.length) : "" }
                         }
-                        strokeColor: inkIt ? camp.look.inkColor
-                            : modelData.stroke ? Qt.tint(camp.color(modelData.stroke), Qt.alpha(camp.look.inkColor, 0.55)) : "transparent"
-                        strokeWidth: inkIt ? camp.look.inkWidth / group.k : (modelData.stroke ? modelData.width : 0)
-                        capStyle: ShapePath.FlatCap
-                        joinStyle: inkIt ? ShapePath.RoundJoin : ShapePath.MiterJoin
-                        PathSvg { path: modelData.d }
-                    }
-                    // The grain of the wood in a plank or a post.
-                    ShapePath {
-                        strokeColor: Qt.alpha(camp.look.inkColor || "black", 0.55)
-                        strokeWidth: camp.look.inkWidth * 0.75 / group.k
-                        fillColor: "transparent"
-                        capStyle: ShapePath.RoundCap
-                        PathSvg { path: inkIt && (modelData.fill === "wood" || modelData.fill === "woodDark" || modelData.fill === "wallSide") ? Inked.grain(modelData.d, modelData.d.length) : "" }
                     }
                 }
             }

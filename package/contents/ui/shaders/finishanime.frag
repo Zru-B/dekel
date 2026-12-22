@@ -1,6 +1,4 @@
 #version 440
-// With hashes from "Hash without Sine" by David Hoskins (NOTICE.md).
-//
 // The anime style's finish over the whole look, as a frame of a theatrical anime: the island and
 // everything on it (`fg`, its own layer) crisp, cel-shaded in flat tones and drawn round in dark
 // ink; the sea and sky behind it painted flat and clean, as an anime background is (the shapes'
@@ -21,7 +19,6 @@ layout(std140, binding = 0) uniform buf {
     float shaded;
     float flare;
     float bloom;
-    float time;
     float horizon;
     vec4 hazeColor;
     vec4 warm;
@@ -30,48 +27,28 @@ layout(std140, binding = 0) uniform buf {
     vec4 foamTone;
     float shoreBand;
     float fog;
-    float worldOffset;
     vec4 mist;
     vec2 pixels;
     float grain;
     vec4 vignette;
+    vec4 ghostBox;
 };
 
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D fg;
 // The sun's beams and glow over the screen, half its resolution (flaremap.frag).
 layout(binding = 3) uniform sampler2D flareMap;
-// The noise of the paint behind the island and the haze over it, over the screen (washmap.frag).
-layout(binding = 4) uniform sampler2D washMap;
+// What is laid on each pixel as it is painted (papermap.frag): in red and green how far the paint
+// behind the island bleeds there, in whole pixels (8 for none); in blue the unevenness of its broad
+// soft patches; in alpha the film's grain.
+layout(binding = 4) uniform sampler2D paper;
 // The glow round the brightest things, a quarter of the screen's resolution (glow.frag), as a
 // share of the most there can be.
 layout(binding = 5) uniform sampler2D glowMap;
-// The flare's ghosts, at three times their light, and the vignette (lensmap.frag).
+// The flare's ghosts, at three times their light (lensmap.frag).
 layout(binding = 6) uniform sampler2D lensMap;
-// Random numbers (dice.frag).
-layout(binding = 7) uniform sampler2D dice;
-
-float hash(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-float fbm(vec2 p) {
-    float v = 0.0, a = 0.5;
-    for (int i = 0; i < 4; i++) {
-        v += a * noise(p);
-        p = p * 2.07 + vec2(11.3, 5.7);
-        a *= 0.5;
-    }
-    return v;
-}
+// The fog's banks, how much of one there is at each place (fogmap.frag).
+layout(binding = 7) uniform sampler2D fogMap;
 
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
@@ -90,14 +67,14 @@ void main() {
     // (Each of the two worked out only where it shows: behind, where the front's cover is
     // short of 0.6; in front, where there is any. The same texture() in a branch as below.)
     vec3 wash = vec3(0.0);
+    vec4 uneven = texture(paper, uv);
     if (solid < 0.6) {
-        vec4 uneven = texture(washMap, uv);
-        vec2 bleed = (uneven.rg - 0.5) * 2.4 * scale;
-        wash = texture(source, uv + bleed / size).rgb;
+        vec2 bleed = floor(uneven.rg * 255.0 + 0.5) - 8.0;
+        wash = texture(source, uv + bleed / pixels).rgb;
         // The paint very slightly uneven, in broad soft patches.
         wash *= 1.0 + (uneven.b - 0.5) * 0.03;
         // Atmospheric perspective: haze thickening towards the horizon.
-        float hz = uneven.a * (0.45 - 0.25 * night);
+        float hz = exp(-abs(uv.y - horizon) * 22.0) * (0.45 - 0.25 * night);
         wash = mix(wash, hazeColor.rgb, hz * 0.35);
     }
 
@@ -151,9 +128,9 @@ void main() {
     // them; fading by night, when it would stand out against the dark), laid on the picture as
     // it is painted, before the light and the grade. (Here rather than as full-screen layers of
     // their own, which would each cost a blend over the whole screen every frame.)
-    vec4 lens = texture(lensMap, uv);
-    c = mix(c, vignette.rgb, 0.08 * lens.a);
-    c = mix(c, vec3(0.14 + 0.72 * texture(dice, uv * pixels / 256.0).r), grain);
+    float vr = length(px - size * vec2(0.5, 0.55)) / (length(size) * 0.62);
+    c = mix(c, vignette.rgb, 0.08 * clamp((vr - 0.55) / 0.45, 0.0, 1.0));
+    c = mix(c, vec3(0.14 + 0.72 * uneven.a), grain);
 
     // ---- light ------------------------------------------------------------------------------
     // Bloom: the brightest things in the sky and on the sea glow softly (glow.frag).
@@ -174,7 +151,8 @@ void main() {
         // itself, go).
         vec3 beams = light.rgb * flare * (1.0 - 0.6 * shaded) * (1.0 - 0.6 * solid) * (sky ? 1.0 : 0.6);
         c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(beams, 0.0, 1.0));
-        c += lens.rgb / 3.0 * flare * (1.0 - shaded) * (1.0 - 0.8 * solid);
+        if (uv.x > ghostBox.x && uv.x < ghostBox.z && uv.y > ghostBox.y && uv.y < ghostBox.w)
+            c += texture(lensMap, uv).rgb / 3.0 * flare * (1.0 - shaded) * (1.0 - 0.8 * solid);
     }
 
     // ---- grade: vibrant and clear --------------------------------------------------------------
@@ -187,14 +165,7 @@ void main() {
     // A thin veil over everything, lines and all (so they soften with the colours under them),
     // and in it long low banks drifting across, over the water and the foot of the island.
     if (fog > 0.003) {
-        // (The banks only low down, where there are any.)
-        float low = smoothstep(horizon - 0.16, horizon + 0.12, uv.y) * (1.0 - 0.5 * smoothstep(0.8, 1.0, uv.y));
-        float veil = 0.2;
-        if (low > 0.0) {
-            vec2 q = vec2((px.x + worldOffset) / 620.0, px.y / 150.0) / scale;
-            float bank = fbm(q * vec2(1.0, 1.0) + vec2(time * 0.022, 0.0)) * 0.6 + fbm(q * 1.9 + vec2(time * 0.037, 4.7)) * 0.4;
-            veil += 0.5 * smoothstep(0.4, 0.68, bank) * low;
-        }
+        float veil = 0.2 + 0.5 * texture(fogMap, uv).r;
         c = mix(c, mist.rgb, clamp(veil, 0.0, 0.7) * fog);
     }
     fragColor = vec4(c, 1.0) * qt_Opacity;

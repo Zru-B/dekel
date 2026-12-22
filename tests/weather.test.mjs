@@ -51,3 +51,25 @@ test("lightning strikes only in storms, and often while one rages", () => {
     const perMinute = strikes / (stormy / 60);
     assert.ok(perMinute > 2 && perMinute < 15, `${perMinute.toFixed(1)} strikes a minute in a storm`);
 });
+
+// Overcast lays a grey wash over the whole picture and a dark one over that: drawn as the one
+// wash the two make together, which must come to the same on whatever is under it.
+test("the overcast's two washes, laid on as one, come to the same", async () => {
+    const { washOver } = await import("../package/contents/ui/world/weather.mjs");
+    const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+    const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const grey = { r: 0.47, g: 0.5, b: 0.56 }, dark = "#0b1020";
+    for (const [a, b] of [[0.22, 0.06], [0.22, 0.3], [0.11, 0.03], [0.05, 0.25], [0, 0.24], [0.2, 0]]) {
+        const one = rgb(washOver(grey, a, dark, b)), both = 1 - (1 - a) * (1 - b);
+        for (const under of [[0, 0, 0], [1, 1, 1], [0.2, 0.6, 0.9], [0.95, 0.8, 0.3]]) {
+            const two = mix(mix(under, [grey.r, grey.g, grey.b], a), rgb(dark), b), single = mix(under, one, both);
+            for (let i = 0; i < 3; i++)
+                assert.ok(Math.abs(two[i] - single[i]) < 0.002, `${a} and ${b} over ${under}`);
+        }
+    }
+    // (No wash at all is none.)
+    assert.equal(1 - (1 - 0) * (1 - 0), 0);
+    const item = (await import("node:fs")).readFileSync(new URL("../package/contents/ui/world/Weather.qml", import.meta.url), "utf8");
+    assert.match(item, /readonly property real grey: wx\.w\.cover > 0\.01 \? 0\.22 \* wx\.w\.cover : 0\s*readonly property real dark: wx\.w\.cover > 0\.01 \|\| wx\.w\.storm > 0\.01 \? 0\.06 \* wx\.w\.cover \+ 0\.24 \* wx\.w\.storm : 0\s*readonly property real both: 1 - \(1 - grey\) \* \(1 - dark\)/);
+    assert.match(item, /color: Wx\.washOver\(wx\.grey, grey, "#0b1020", dark\)\s*opacity: both/);
+});

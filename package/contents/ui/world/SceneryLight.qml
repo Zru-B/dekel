@@ -19,11 +19,8 @@ ShaderEffect {
     property real lift: 0.1
     property real occlusion: 0.3
     property real amount: 1
-    // For a thing painted by daylight, what the light is now; and how far it sways at its top
-    // (a share of the layer's width), and the time, if it does.
+    // For a thing painted by daylight, what the light is now.
     property vector4d tone: Qt.vector4d(1, 1, 1, 1)
-    property real sway: 0
-    property real breeze: 0
 
     readonly property real byMoon: look.moonlit
     readonly property real elevation: Math.max(0, look.scene.sun.elevation) * (1 - byMoon) + Math.max(0, look.scene.moon.elevation) * byMoon

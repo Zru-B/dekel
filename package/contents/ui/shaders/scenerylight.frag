@@ -10,8 +10,7 @@
 // `key` and `fill` multiply the colour on the lit and shaded sides. `cel` (0 to 1) turns it into
 // two flat tones with a sharp boundary, lit all over but for the side away from the light, as
 // cel animation is painted. `tone` multiplies the colour first, for a thing painted by daylight
-// (world/Landmark.qml). What stands above the ground bends in the breeze by up to `sway` (a
-// share of the width, at the layer's top), `breeze` being the time. Premultiplied alpha in/out.
+// (world/Landmark.qml). Premultiplied alpha in/out.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -32,8 +31,6 @@ layout(std140, binding = 0) uniform buf {
     float occlusion;
     float cel;
     vec4 tone;
-    float sway;
-    float breeze;
 };
 
 layout(binding = 1) uniform sampler2D source;
@@ -46,10 +43,6 @@ float solid(vec2 uv) {
 
 void main() {
     vec2 uv = qt_TexCoord0;
-    if (sway > 0.0) {
-        float up = clamp((ground - uv.y) / max(ground, 0.001), 0.0, 1.0);
-        uv.x += sway * up * up * (0.7 * sin(breeze + uv.x * 6.0) + 0.3 * sin(2.0 * breeze + uv.x * 15.0));
-    }
     vec4 c = texture(source, uv);
     if (c.a <= 0.001) {
         fragColor = vec4(0.0);

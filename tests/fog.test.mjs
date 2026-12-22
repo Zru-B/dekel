@@ -37,6 +37,6 @@ test("the sun's beams, glints and shadows go by the light that gets through clou
 // warm glow and the lens ghosts shine on at full strength with the sun behind a cloud.
 test("with the sun behind a cloud, its glow and ghosts go, and the beams fade to faint rays", () => {
     assert.ok(look.includes("property real shaded: look.sunShaded"));
-    for (const what of ["light.a * flare * (1.0 - shaded)", "light.rgb * flare * (1.0 - 0.6 * shaded)", "lens.rgb / 3.0 * flare * (1.0 - shaded)"])
+    for (const what of ["light.a * flare * (1.0 - shaded)", "light.rgb * flare * (1.0 - 0.6 * shaded)", "texture(lensMap, uv).rgb / 3.0 * flare * (1.0 - shaded)"])
         assert.ok(finish.includes(what), what);
 });

@@ -33,7 +33,7 @@ test("every shader a QML file names is there", () => {
     const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".qml") ? [join(d, e.name)] : []);
     let named = 0;
     for (const qml of walk(UI))
-        for (const m of readFileSync(qml, "utf8").matchAll(/fragmentShader: "([^"]+\.qsb)"/g)) {
+        for (const m of readFileSync(qml, "utf8").matchAll(/(?:fragment|vertex)Shader: "([^"]+\.qsb)"/g)) {
             named++;
             assert.ok(existsSync(join(qml, "..", m[1])), `${qml} names ${m[1]}`);
         }

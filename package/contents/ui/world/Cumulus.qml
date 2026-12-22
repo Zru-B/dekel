@@ -36,6 +36,9 @@ ShaderEffect {
     property vector4d l9: lobe(9)
     property real hgt: lay.hgt
     property real wide: lay.wide
+    // The rows of it that lie within the sky (which cuts off what is above its top and below
+    // the horizon), as shares of its height, and a pixel more: only those are painted.
+    property point shown: Qt.point(Math.max(0, (-y - 1) / Math.max(1, height)), Math.min(1, (look.horizonY - y + 1) / Math.max(1, height)))
 
     property color lit: look.cumulusLit
     property color mid: look.cumulusMid

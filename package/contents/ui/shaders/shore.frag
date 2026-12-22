@@ -27,6 +27,10 @@ layout(std140, binding = 0) uniform buf {
     vec4 foam;
 };
 
+// What varies along the shore alone, worked out for its whole length (shorestrip.frag): across,
+// the place along it; down, three rows of four.
+layout(binding = 1) uniform sampler2D strip;
+
 float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
@@ -90,44 +94,47 @@ void main() {
         return;
     }
     float s = along / scale;
+    // (The rows are read at their middles: between two, their numbers would mix.)
+    float su = s / 1280.0 + 0.5;
+    vec4 first = texture(strip, vec2(su, 1.0 / 6.0)), second = texture(strip, vec2(su, 0.5));
     float lap = 0.5 + 0.5 * sin(time * 0.9 + s * 0.006);
     vec4 c = vec4(0.0);
     float on = smoothstep(-0.6, 0.6, d);
 
     // Wet sand, darker towards the water; its edge with the dry sand wanders.
-    float wetW = (15.0 + 13.0 * noise(vec2(s / 46.0, 3.0)) + 3.0 * sin(s / 13.0)) * scale;
+    float wetW = (15.0 + 13.0 * first.r + 3.0 * sin(s / 13.0)) * scale;
     float wet = (1.0 - smoothstep(wetW - 1.2, wetW + 1.2, d)) * on * up;
     vec3 wetCol = mix(wetSand.rgb, wetSand.rgb * vec3(0.86, 0.82, 0.8), 1.0 - smoothstep(0.0, wetW * 0.55, d));
     c = vec4(wetCol, 1.0) * wet * 0.92;
     // A paler line where the last wave reached, just above the wet.
     float mark = (1.0 - smoothstep(0.8, 1.8, abs(d - wetW - 2.2 * scale))) * on * up;
-    c = mix(c, vec4(1.0, 0.97, 0.88, 1.0) * 0.5, mark * 0.5 * step(0.3, noise(vec2(s / 9.0, 1.0))));
+    c = mix(c, vec4(1.0, 0.97, 0.88, 1.0) * 0.5, mark * 0.5 * step(0.3, first.g));
 
     // The sheet of water lapping over it, clear, and the line of foam at its edge.
-    float edge = (2.5 + 7.5 * lap + 5.0 * (noise(vec2(s / 30.0, time * 0.25)) - 0.5)) * scale;
+    float edge = (2.5 + 7.5 * lap + 5.0 * (first.b - 0.5)) * scale;
     // (Beyond the sand it thins away over a few pixels, so the island's outline is soft there
     // and the finish finds nothing to ink.)
     float sheet = (1.0 - smoothstep(edge - 1.0, edge + 1.0, d)) * smoothstep(-10.0 * scale, 0.0, d) * up;
     c = mix(c, vec4(mix(water.rgb, vec3(1.0), 0.3), 1.0) * 0.5, sheet);
-    float lw = (1.3 + 1.1 * noise(vec2(s / 7.0, time * 0.3))) * scale;
+    float lw = (1.3 + 1.1 * first.a) * scale;
     float line = (1.0 - smoothstep(lw - 0.7, lw + 0.7, abs(d - edge))) * on * up;
-    line *= smoothstep(0.25, 0.4, noise(vec2(s / 11.0, time * 0.15 + 5.0)));
+    line *= smoothstep(0.25, 0.4, second.r);
     c = mix(c, vec4(foam.rgb, 1.0), line * 0.95);
 
     // The surf at the water's edge: a thick band of white foam, solid along the beach, its
     // seaward side opening into broad strands looping round patches of the shallows, its edge
     // in rounded scallops; a little of it up on the sand. Its seaward parts in soft blue-grey
     // shade here and there, as foam heaped up has.
-    float out0 = (13.0 + 26.0 * pow(noise(vec2(s / 44.0, time * 0.18)), 1.3) + 3.0 * lap) * scale;
-    float scallop = (noise(vec2(s / 13.0, time * 0.3)) - 0.5) * 12.0 * scale;
-    float inn = (2.0 + 4.0 * noise(vec2(s / 17.0, 7.0 + time * 0.1))) * scale;
+    float out0 = (13.0 + 26.0 * pow(second.g, 1.3) + 3.0 * lap) * scale;
+    float scallop = (second.b - 0.5) * 12.0 * scale;
+    float inn = (2.0 + 4.0 * second.a) * scale;
     float band = smoothstep(-out0 - scallop - 0.8, -out0 - scallop + 0.8, d) * (1.0 - smoothstep(inn - 0.8, inn + 0.8, d));
     // (Its strands and shading worked out only within it.)
     if (band > 0.0) {
         vec2 lp = vec2(s / 40.0, (d / scale + time * 1.2) / 15.0);
         vec2 warp = (vec2(noise(lp * 0.6 + 3.0), noise(lp * 0.6 + 8.0)) - 0.5) * 0.9;
         float cell = border(lp + warp, time * 0.2);
-        float core = (6.5 + 8.0 * noise(vec2(s / 21.0, 13.0))) * scale;
+        float core = (6.5 + 8.0 * texture(strip, vec2(su, 5.0 / 6.0)).r) * scale;
         float holes = smoothstep(0.24, 0.32, cell) * smoothstep(-core + 1.0, -core - 2.0, d);
         band *= 1.0 - holes;
         float heaped = smoothstep(0.5, 0.68, noise(vec2(s / 16.0, d / scale / 6.0 + 3.0))) * smoothstep(-1.0 * scale, -5.0 * scale, d);

@@ -247,6 +247,23 @@ export function barkPatches(spine, halfWidth, rings, side, seed, frame = LEVEL) 
     return d.trim();
 }
 
+// The box that holds every point named in `paths`, `pad` wider all round: { x, y, width,
+// height }. (For path strings as they are made here: every number one of a pair, x then y, of
+// a point where the path goes or bends towards, none of them measured from the point before.
+// A curve lies within the points that shape it.)
+export function pathsBox(paths, pad = 0) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const d of paths) {
+        const n = (d || "").match(/-?\d*\.?\d+(?:e-?\d+)?/g) || [];
+        for (let i = 0; i + 1 < n.length; i += 2) {
+            const x = +n[i], y = +n[i + 1];
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+    }
+    if (!(x1 >= x0)) return { x: 0, y: 0, width: 0, height: 0 };
+    return { x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad };
+}
+
 // Small dabs of texture on a palm trunk: little arcs along the bark, as an animator hatches it.
 export function barkMarks(spine, halfWidth, count, seed, frame = LEVEL) {
     let d = "";

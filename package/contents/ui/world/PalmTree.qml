@@ -94,7 +94,13 @@ Item {
         return d
     }
 
+    // How fine a frond's picture is painted: this many of its pixels to a logical pixel, twice
+    // as many as the screen's own, so that turned to any angle it is read as finely as the
+    // screen shows it.
+    property real sharp: 2
+
     component Frond: Item {
+        id: frond
         required property var modelData
         required property int index
         x: palm.crownX
@@ -103,79 +109,98 @@ Item {
             Rotation { angle: -(modelData.angle + 2.5 * Math.sin(palm.time * 0.7 + index * 1.7)) },
             Scale { xScale: modelData.side }
         ]
+        readonly property var p: (palm.form.leaf === "fan" ? Inked.fan : Inked.frond)(modelData.length * palm.size * 0.62, modelData.droop + 0.12, index * 7 + (modelData.side > 0 ? 3 : 0), modelData.stalk)
+        // (With room for the ink round it.)
+        readonly property var box: Inked.pathsBox([p.full, p.low, p.stripes, p.top, p.cuts, p.rachis], palm.inkWidth + 2)
         // A dark blade of leaflets, the lit strip along its top, ink round it and between the
-        // leaflets.
-        Shape {
-            id: inked
-            readonly property var p: (palm.form.leaf === "fan" ? Inked.fan : Inked.frond)(modelData.length * palm.size * 0.62, modelData.droop + 0.12, index * 7 + (modelData.side > 0 ? 3 : 0), modelData.stalk)
-            preferredRendererType: Shape.CurveRenderer
-            // (The line round a leaf a dark green, not the ink's brown; the blade deepest by the
-            // crown, its top strip and its outer end catching the light.)
-            readonly property color line: Qt.tint(palm.ink, Qt.alpha(palm.leafShade, 0.5))
-            readonly property real reach: modelData.length * palm.size * 0.62
-            // (Depth in the crown: the fronds behind, and those hanging lowest under the
-            // others, are deeper in tone and catch less of the sun.)
-            readonly property real dim: (modelData.back ? 1.32 : (modelData.angle < -10 ? 1.14 : 1)) * (1.22 - 0.22 * toSun)
-            readonly property real toSun: Math.max(0, Math.min(1, 0.5 + 0.5 * modelData.side * Math.max(-1, Math.min(1, palm.sunSide * 4))))
-            readonly property real sunny: (modelData.back ? 0.3 : (modelData.angle < -10 ? 0.7 : 1)) * (0.18 + 0.82 * toSun)
-            // The yellow-green of a leaf with the sun on it (by day: `palm.day`).
-            readonly property color sunlit: Qt.tint(palm.leafColor, Qt.rgba(0.74, 0.84, 0.42, 0.8 * palm.day * sunny))
-            ShapePath {
-                strokeColor: inked.line
-                strokeWidth: palm.inkWidth
-                joinStyle: ShapePath.RoundJoin
-                fillGradient: LinearGradient {
-                    x1: 0; y1: 0; x2: inked.reach; y2: 0
-                    GradientStop { position: 0; color: Qt.darker(palm.leafShade, 1.25 * inked.dim) }
-                    GradientStop { position: 0.3; color: Qt.darker(Qt.tint(palm.leafShade, Qt.alpha(palm.leafColor, 0.85)), inked.dim) }
-                    GradientStop { position: 0.7; color: Qt.darker(Qt.tint(palm.leafColor, Qt.alpha(inked.sunlit, 0.45)), inked.dim) }
-                    GradientStop { position: 1; color: Qt.darker(Qt.tint(palm.leafColor, Qt.alpha(inked.sunlit, 0.7)), inked.dim) }
+        // leaflets: painted once, as a picture (`sharp`) in the box its paths take, and only
+        // turned as it sways; painted again when its colours change with the light. (The
+        // picture's item lies at no offset of its own in the one that places it: set at a
+        // fraction of a pixel, a layer is laid down half a pixel off.)
+        Item {
+            x: frond.box.x
+            y: frond.box.y
+            Item {
+                width: frond.box.width
+                height: frond.box.height
+                layer.enabled: width > 0 && height > 0
+                layer.smooth: true
+                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * palm.sharp)), Math.max(1, Math.ceil(height * palm.sharp)))
+                Shape {
+                    id: inked
+                    x: -frond.box.x
+                    y: -frond.box.y
+                    readonly property var p: frond.p
+                    preferredRendererType: Shape.CurveRenderer
+                    // (The line round a leaf a dark green, not the ink's brown; the blade deepest by the
+                    // crown, its top strip and its outer end catching the light.)
+                    readonly property color line: Qt.tint(palm.ink, Qt.alpha(palm.leafShade, 0.5))
+                    readonly property real reach: modelData.length * palm.size * 0.62
+                    // (Depth in the crown: the fronds behind, and those hanging lowest under the
+                    // others, are deeper in tone and catch less of the sun.)
+                    readonly property real dim: (modelData.back ? 1.32 : (modelData.angle < -10 ? 1.14 : 1)) * (1.22 - 0.22 * toSun)
+                    readonly property real toSun: Math.max(0, Math.min(1, 0.5 + 0.5 * modelData.side * Math.max(-1, Math.min(1, palm.sunSide * 4))))
+                    readonly property real sunny: (modelData.back ? 0.3 : (modelData.angle < -10 ? 0.7 : 1)) * (0.18 + 0.82 * toSun)
+                    // The yellow-green of a leaf with the sun on it (by day: `palm.day`).
+                    readonly property color sunlit: Qt.tint(palm.leafColor, Qt.rgba(0.74, 0.84, 0.42, 0.8 * palm.day * sunny))
+                    ShapePath {
+                        strokeColor: inked.line
+                        strokeWidth: palm.inkWidth
+                        joinStyle: ShapePath.RoundJoin
+                        fillGradient: LinearGradient {
+                            x1: 0; y1: 0; x2: inked.reach; y2: 0
+                            GradientStop { position: 0; color: Qt.darker(palm.leafShade, 1.25 * inked.dim) }
+                            GradientStop { position: 0.3; color: Qt.darker(Qt.tint(palm.leafShade, Qt.alpha(palm.leafColor, 0.85)), inked.dim) }
+                            GradientStop { position: 0.7; color: Qt.darker(Qt.tint(palm.leafColor, Qt.alpha(inked.sunlit, 0.45)), inked.dim) }
+                            GradientStop { position: 1; color: Qt.darker(Qt.tint(palm.leafColor, Qt.alpha(inked.sunlit, 0.7)), inked.dim) }
+                        }
+                        PathSvg { path: inked.p.full }
+                    }
+                    // The blade's lower part, turned from the light: a tone deeper, most by the crown.
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillGradient: LinearGradient {
+                            x1: 0; y1: 0; x2: inked.reach; y2: 0
+                            GradientStop { position: 0; color: Qt.alpha(Qt.darker(palm.leafShade, 1.45 * inked.dim), 0.9) }
+                            GradientStop { position: 0.5; color: Qt.alpha(Qt.darker(palm.leafShade, 1.1 * inked.dim), 0.55) }
+                            GradientStop { position: 1; color: Qt.alpha(Qt.darker(palm.leafShade, inked.dim), 0.2) }
+                        }
+                        PathSvg { path: inked.p.low }
+                    }
+                    // The light between its leaflets.
+                    ShapePath {
+                        strokeColor: Qt.alpha(inked.sunlit, 0.7 * inked.sunny)
+                        strokeWidth: Math.max(1.4, inked.reach * 0.02)
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathSvg { path: inked.p.stripes }
+                    }
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillGradient: LinearGradient {
+                            x1: 0; y1: 0; x2: inked.reach; y2: 0
+                            GradientStop { position: 0; color: Qt.darker(palm.leafColor, 1.2 * inked.dim) }
+                            GradientStop { position: 0.22; color: Qt.darker(Qt.tint(palm.leafColor, Qt.alpha(inked.sunlit, 0.6)), inked.dim) }
+                            GradientStop { position: 1; color: Qt.darker(Qt.lighter(inked.sunlit, 1.06), inked.dim) }
+                        }
+                        PathSvg { path: inked.p.top }
+                    }
+                    // The leaflets' lines.
+                    ShapePath {
+                        strokeColor: Qt.alpha(Qt.darker(palm.leafShade, 1.3), 0.5)
+                        strokeWidth: palm.inkWidth * 0.6
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathSvg { path: inked.p.cuts }
+                    }
+                    ShapePath {
+                        strokeColor: inked.line
+                        strokeWidth: palm.inkWidth * 0.9
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathSvg { path: inked.p.rachis }
+                    }
                 }
-                PathSvg { path: inked.p.full }
-            }
-            // The blade's lower part, turned from the light: a tone deeper, most by the crown.
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: LinearGradient {
-                    x1: 0; y1: 0; x2: inked.reach; y2: 0
-                    GradientStop { position: 0; color: Qt.alpha(Qt.darker(palm.leafShade, 1.45 * inked.dim), 0.9) }
-                    GradientStop { position: 0.5; color: Qt.alpha(Qt.darker(palm.leafShade, 1.1 * inked.dim), 0.55) }
-                    GradientStop { position: 1; color: Qt.alpha(Qt.darker(palm.leafShade, inked.dim), 0.2) }
-                }
-                PathSvg { path: inked.p.low }
-            }
-            // The light between its leaflets.
-            ShapePath {
-                strokeColor: Qt.alpha(inked.sunlit, 0.7 * inked.sunny)
-                strokeWidth: Math.max(1.4, inked.reach * 0.02)
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                PathSvg { path: inked.p.stripes }
-            }
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: LinearGradient {
-                    x1: 0; y1: 0; x2: inked.reach; y2: 0
-                    GradientStop { position: 0; color: Qt.darker(palm.leafColor, 1.2 * inked.dim) }
-                    GradientStop { position: 0.22; color: Qt.darker(Qt.tint(palm.leafColor, Qt.alpha(inked.sunlit, 0.6)), inked.dim) }
-                    GradientStop { position: 1; color: Qt.darker(Qt.lighter(inked.sunlit, 1.06), inked.dim) }
-                }
-                PathSvg { path: inked.p.top }
-            }
-            // The leaflets' lines.
-            ShapePath {
-                strokeColor: Qt.alpha(Qt.darker(palm.leafShade, 1.3), 0.5)
-                strokeWidth: palm.inkWidth * 0.6
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                PathSvg { path: inked.p.cuts }
-            }
-            ShapePath {
-                strokeColor: inked.line
-                strokeWidth: palm.inkWidth * 0.9
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                PathSvg { path: inked.p.rachis }
             }
         }
     }

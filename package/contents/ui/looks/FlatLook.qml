@@ -42,16 +42,14 @@ Item {
         // (The finish, the sky and the sea paint every pixel opaque, and nothing fades the look:
         // so they need not blend with what is under them.)
         blending: false
-        // The island and all on it alone, and what else the finish needs: the clock for what
-        // drifts, the light's side and height, the haze's colour.
+        // The island and all on it alone, and what else the finish needs: the maps it reads, the
+        // light's side and height, the haze's colour.
         property var fg: islandFront
         property var flareMap: flareTable
         property var lensMap: lensTable
-        property var dice: diceTable
-        property var washMap: washTable
+        property var paper: paperTable
         property var glowMap: glowTable
-        property real time: scene.animationTime
-        property real worldOffset: look.worldOffset
+        property var fogMap: fogTable
         // Fog: the thin veil of it between us and the island (the thick of it lies behind).
         property real fog: look.fog
         property color mist: look.mist
@@ -79,19 +77,44 @@ Item {
         // pixels it is drawn in. (All but none: the colours are flat and clean.)
         property color vignette: Qt.darker(look.pal.seaNear, 1.6)
         property real grain: 0.008 * (1 - 0.8 * look.night)
-        property size pixels: Qt.size(Math.round(scene.physicalWidth * scene.drawScale), Math.round(scene.physicalHeight * scene.drawScale))
+        property size pixels: look.paintedPixels
+        // The box the flare's ghosts lie in (0 to 1 across and down), outside which they need not be read.
+        property vector4d ghostBox: {
+            const w = Math.max(1, look.width), h = Math.max(1, look.height), ax = w / 2 - look.sunX, ay = h / 2 - look.sunY
+            const r = 66 * 1.06 * h / 1080 + 3
+            const xa = look.sunX + ax * 0.55, xb = look.sunX + ax * 1.65, ya = look.sunY + ay * 0.55, yb = look.sunY + ay * 1.65
+            return Qt.vector4d((Math.min(xa, xb) - r) / w, (Math.min(ya, yb) - r) / h, (Math.max(xa, xb) + r) / w, (Math.max(ya, yb) + r) / h)
+        }
 
         // The glow round the brightest things, worked out from the same picture each frame at a
         // quarter of its resolution (shaders/glow.frag). (Here, reading the layer the finish is
         // given: anything outside it naming the look would have the look drawn again for it.)
+        readonly property size quarter: Qt.size(Math.max(1, Math.ceil(finish.width / 4)), Math.max(1, Math.ceil(finish.height / 4)))
+        ShaderEffect {
+            id: brightSheet
+            width: finish.width
+            height: finish.height
+            fragmentShader: "../shaders/bright.frag.qsb"
+            blending: false
+            property var source: finish.source
+            property var fg: islandFront
+            property size block: Qt.size(0.25 / finish.quarter.width, 0.25 / finish.quarter.height)
+        }
+        ShaderEffectSource {
+            id: brightTable
+            visible: false
+            sourceItem: brightSheet
+            hideSource: true
+            textureSize: finish.quarter
+            smooth: true
+        }
         ShaderEffect {
             id: glowSheet
             width: finish.width
             height: finish.height
             fragmentShader: "../shaders/glow.frag.qsb"
             blending: false
-            property var source: finish.source
-            property var fg: islandFront
+            property var bright: brightTable
             property size size: Qt.size(width, height)
         }
         ShaderEffectSource {
@@ -99,7 +122,7 @@ Item {
             visible: false
             sourceItem: glowSheet
             hideSource: true
-            textureSize: Qt.size(Math.max(1, Math.ceil(finish.width / 4)), Math.max(1, Math.ceil(finish.height / 4)))
+            textureSize: finish.quarter
         }
     }
 
@@ -174,6 +197,42 @@ Item {
         textureSize: Qt.size(64, 64)
         wrapMode: ShaderEffectSource.Repeat
     }
+    // The fog's banks, drifting (shaders/fogmap.frag): painted anew in every frame while there is
+    // fog, and not at all without. (Broad and soft: a quarter of the screen's resolution across
+    // holds them, and half of it down, as they are far shallower than they are long.)
+    ShaderEffect {
+        id: fogSheet
+        width: look.width
+        height: look.height
+        fragmentShader: "../shaders/fogmap.frag.qsb"
+        blending: false
+        property size size: Qt.size(look.width, look.height)
+        property real horizon: look.horizonY / Math.max(1, look.height)
+        property real worldOffset: look.worldOffset
+        property real time: look.fog > 0.003 ? scene.animationTime : 0
+    }
+    Table {
+        id: fogTable
+        sourceItem: fogSheet
+        textureSize: Qt.size(Math.max(1, Math.ceil(look.width / 4)), Math.max(1, Math.ceil(look.height / 2)))
+    }
+    // What varies along the shore's length alone, for the shore to read (shaders/shorestrip.frag):
+    // painted anew in every frame, but small. (In half floats: the surf's edges are cut through
+    // these numbers, and eight bits' steps would show along them.)
+    ShaderEffect {
+        id: shoreStrip
+        width: 2048
+        height: 3
+        fragmentShader: "../shaders/shorestrip.frag.qsb"
+        blending: false
+        property real time: look.islandClock % 86400
+    }
+    Table {
+        id: shoreTable
+        sourceItem: shoreStrip
+        textureSize: Qt.size(2048, 3)
+        format: ShaderEffectSource.RGBA16F
+    }
     // Where the sea's glints lie (shaders/glintmap.frag). (Read texel for pixel: between two
     // texels the numbers that set two glints' twinkling would mix into a third's.)
     ShaderEffect {
@@ -232,7 +291,7 @@ Item {
         textureSize: Qt.size(Math.max(1, Math.ceil(look.width / 2)), Math.max(1, Math.ceil(look.height / 2)))
         format: ShaderEffectSource.RGBA16F
     }
-    // The flare's ghosts and the vignette (shaders/lensmap.frag).
+    // The flare's ghosts (shaders/lensmap.frag).
     ShaderEffect {
         id: lensSheet
         width: look.width
@@ -247,7 +306,7 @@ Item {
         sourceItem: lensSheet
         textureSize: Qt.size(Math.max(1, Math.ceil(look.width / 2)), Math.max(1, Math.ceil(look.height / 2)))
     }
-    // The unevenness of the paint behind the island, and the haze over it (shaders/washmap.frag).
+    // The unevenness of the paint behind the island (shaders/washmap.frag).
     ShaderEffect {
         id: washSheet
         width: look.width
@@ -255,13 +314,43 @@ Item {
         fragmentShader: "../shaders/washmap.frag.qsb"
         blending: false
         property size size: Qt.size(look.width, look.height)
-        property real horizon: look.horizonY / Math.max(1, look.height)
     }
     Table {
         id: washTable
         sourceItem: washSheet
         textureSize: Qt.size(Math.max(1, Math.ceil(look.width / 2)), Math.max(1, Math.ceil(look.height / 2)))
     }
+    // And what the finish lays on each pixel, pixel for pixel (shaders/papermap.frag).
+    ShaderEffect {
+        id: paperSheet
+        width: look.width
+        height: look.height
+        fragmentShader: "../shaders/papermap.frag.qsb"
+        blending: false
+        property size size: Qt.size(look.width, look.height)
+        property size pixels: look.paintedPixels
+        property var washMap: washTable
+        property var dice: diceTable
+    }
+    Table {
+        id: paperTable
+        sourceItem: paperSheet
+        textureSize: look.paintedPixels
+        smooth: false
+    }
+
+    // Scenery on the island that holds still, kept as a picture (world/Kept.qml) in the island's
+    // layer: that layer's pixels, and how many of them to a logical pixel.
+    readonly property size frontPixels: scene.layerPixels(width, height)
+    readonly property size frontGrid: Qt.size(frontPixels.width / Math.max(1, width), frontPixels.height / Math.max(1, height))
+    component KeptOnIsland: Kept {
+        grid: look.frontGrid
+        pixels: look.frontPixels
+        from: Qt.point(look.islandX, look.islandBase)
+    }
+
+    // The pixels the look is painted with (the finish's, and so the grain's).
+    readonly property size paintedPixels: Qt.size(Math.max(1, Math.round(scene.physicalWidth * scene.drawScale)), Math.max(1, Math.round(scene.physicalHeight * scene.drawScale)))
 
     readonly property var pal: Flat.flatPalette(scene.sun.elevation)
     // Which island this is (the Look setting): "flat", a lone palm, or one with a landmark of
@@ -1353,6 +1442,8 @@ Item {
             part: "sky"
             horizonY: look.horizonY
             toLocalX: f => scene.localPhysicalX(f) / scene.dpr
+            grid: look.frontGrid
+            pixels: look.frontPixels
         }
 
         // A low bank of cumulus far off all along the horizon, just above the distant islands,
@@ -1512,6 +1603,13 @@ Item {
         property var glints: glintTable
         // (How much rain is falling on it: the rings the drops make.)
         property real rain: scene.weather.rain * (0.65 + 0.35 * scene.weather.storm)
+        // The sea under the middle of the lagoon, whose colour there lets none of it through
+        // (out to 0.58 of the lagoon's width: see its wash below): an ellipse a little inside
+        // that, in this item's pixels, where the sea need not be painted.
+        property vector4d hidden: scene.showIsland
+            ? Qt.vector4d(look.islandX, look.islandBase + look.islandH * look.apron * 0.45 - look.horizonY,
+                          Math.max(0, 0.56 * look.islandW * 0.9 - 3), Math.max(0, 0.56 * look.islandH * (1.55 + 0.6 * look.apron) - 3))
+            : Qt.vector4d(0, 0, 0, 0)
     }
     // Haze along the horizon: the far sea and the sky's foot melt together.
     Rectangle {
@@ -1587,69 +1685,82 @@ Item {
         y: look.islandBase
         visible: scene.showIsland
 
-        // The shallows: brightest by the sand, deepening and fading out into the sea (drawn as
-        // circles squashed into the island's ellipse, so the light falls off evenly).
-        Shape {
-            id: shallows
-            readonly property real rx: look.islandW * 0.9
-            // (Round the front shore too.)
-            y: look.islandH * look.apron * 0.45
-            transform: Scale { yScale: look.islandH * (1.55 + 0.6 * look.apron) / shallows.rx }
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: 0; centerY: 0; centerRadius: shallows.rx; focalX: 0; focalY: 0
-                    GradientStop { position: 0; color: Qt.lighter(look.lagoon, 1.12) }
-                    GradientStop { position: 0.58; color: look.lagoon }
-                    GradientStop { position: 0.78; color: Qt.alpha(look.lagoon, 0.55) }
-                    GradientStop { position: 1; color: Qt.alpha(look.lagoon, 0) }
-                }
-                PathAngleArc { radiusX: shallows.rx; radiusY: shallows.rx; startAngle: 0; sweepAngle: 360 }
-            }
-        }
+        // The lagoon's own colours, kept as one picture (they turn only with the light): two broad
+        // washes that every frame would otherwise shade anew, pixel by pixel.
+        KeptOnIsland {
+            bounds: Qt.rect(-look.islandW * 0.9 - 2, look.islandH * (look.apron * 0.45 - 1.55 - 0.6 * look.apron) - 2,
+                            look.islandW * 1.8 + 4, look.islandH * (3.1 + 1.2 * look.apron) + 4)
 
-        // The beach going on under the clear water all round the front shore: the sand seen
-        // through it, palest by the beach, turning by degrees through a pale green to the
-        // lagoon's own colour (no edge anywhere: an ellipse of light falling off evenly).
-        Shape {
-            id: shelf
-            readonly property real rx: look.islandW * 0.86
-            y: look.islandH * look.apron * 0.5
-            transform: Scale { yScale: look.islandH * (0.62 + look.apron) / shelf.rx }
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: 0; centerY: 0; centerRadius: shelf.rx; focalX: 0; focalY: 0
-                    GradientStop { position: 0; color: look.shelfSand }
-                    GradientStop { position: 0.6; color: look.shelfSand }
-                    GradientStop { position: 0.72; color: Qt.alpha(Qt.tint(look.shelfSand, Qt.alpha(Qt.lighter(look.lagoon, 1.1), 0.55)), 0.85) }
-                    GradientStop { position: 0.86; color: Qt.alpha(Qt.lighter(look.lagoon, 1.1), 0.4) }
-                    GradientStop { position: 1; color: Qt.alpha(look.lagoon, 0) }
+            // The shallows: brightest by the sand, deepening and fading out into the sea (drawn as
+            // circles squashed into the island's ellipse, so the light falls off evenly).
+            Shape {
+                id: shallows
+                readonly property real rx: look.islandW * 0.9
+                // (Round the front shore too.)
+                y: look.islandH * look.apron * 0.45
+                transform: Scale { yScale: look.islandH * (1.55 + 0.6 * look.apron) / shallows.rx }
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: RadialGradient {
+                        centerX: 0; centerY: 0; centerRadius: shallows.rx; focalX: 0; focalY: 0
+                        GradientStop { position: 0; color: Qt.lighter(look.lagoon, 1.12) }
+                        GradientStop { position: 0.58; color: look.lagoon }
+                        GradientStop { position: 0.78; color: Qt.alpha(look.lagoon, 0.55) }
+                        GradientStop { position: 1; color: Qt.alpha(look.lagoon, 0) }
+                    }
+                    PathAngleArc { radiusX: shallows.rx; radiusY: shallows.rx; startAngle: 0; sweepAngle: 360 }
                 }
-                PathAngleArc { radiusX: shelf.rx; radiusY: shelf.rx; startAngle: 0; sweepAngle: 360 }
+            }
+
+            // The beach going on under the clear water all round the front shore: the sand seen
+            // through it, palest by the beach, turning by degrees through a pale green to the
+            // lagoon's own colour (no edge anywhere: an ellipse of light falling off evenly).
+            Shape {
+                id: shelf
+                readonly property real rx: look.islandW * 0.86
+                y: look.islandH * look.apron * 0.5
+                transform: Scale { yScale: look.islandH * (0.62 + look.apron) / shelf.rx }
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: RadialGradient {
+                        centerX: 0; centerY: 0; centerRadius: shelf.rx; focalX: 0; focalY: 0
+                        GradientStop { position: 0; color: look.shelfSand }
+                        GradientStop { position: 0.6; color: look.shelfSand }
+                        GradientStop { position: 0.72; color: Qt.alpha(Qt.tint(look.shelfSand, Qt.alpha(Qt.lighter(look.lagoon, 1.1), 0.55)), 0.85) }
+                        GradientStop { position: 0.86; color: Qt.alpha(Qt.lighter(look.lagoon, 1.1), 0.4) }
+                        GradientStop { position: 1; color: Qt.alpha(look.lagoon, 0) }
+                    }
+                    PathAngleArc { radiusX: shelf.rx; radiusY: shelf.rx; startAngle: 0; sweepAngle: 360 }
+                }
             }
         }
         // Rain on the lagoon: the sea draws the rings the drops make, and the lagoon's colour
         // hides them; here they are again over it, the same ones (shaders/lagoonrain.frag), in
-        // the lagoon's ellipse.
-        ShaderEffect {
-            readonly property real rx: shallows.rx
-            readonly property real ry: look.islandH * (1.55 + 0.6 * look.apron)
-            visible: rain > 0.01
-            x: -rx
-            y: shallows.y - ry
-            width: 2 * rx
-            height: 2 * ry
-            fragmentShader: "../shaders/lagoonrain.frag.qsb"
-            property size size: Qt.size(width, height)
-            property point origin: Qt.point(look.islandX + x, look.islandBase + y - look.horizonY)
-            property real seaHeight: look.height - look.horizonY
-            property real worldOffset: look.worldOffset
-            property real time: visible ? look.waterTime : 0
-            property real night: look.night
-            property real rain: scene.weather.rain * (0.65 + 0.35 * scene.weather.storm)
+        // the lagoon's ellipse. (Kept as a picture, on the sea's own pixels: painted again only
+        // when the water's clock steps, as the sea is, however often the rest is drawn.)
+        KeptOnIsland {
+            visible: scene.weather.rain > 0.01
+            bounds: Qt.rect(-shallows.rx, shallows.y - look.islandH * (1.55 + 0.6 * look.apron), 2 * shallows.rx, 2 * look.islandH * (1.55 + 0.6 * look.apron))
+
+            ShaderEffect {
+                readonly property real rx: shallows.rx
+                readonly property real ry: look.islandH * (1.55 + 0.6 * look.apron)
+                visible: rain > 0.01
+                x: -rx
+                y: shallows.y - ry
+                width: 2 * rx
+                height: 2 * ry
+                fragmentShader: "../shaders/lagoonrain.frag.qsb"
+                property size size: Qt.size(width, height)
+                property point origin: Qt.point(look.islandX + x, look.islandBase + y - look.horizonY)
+                property real seaHeight: look.height - look.horizonY
+                property real worldOffset: look.worldOffset
+                property real time: visible ? look.waterTime : 0
+                property real night: look.night
+                property real rain: scene.weather.rain * (0.65 + 0.35 * scene.weather.storm)
+            }
         }
         // Caustics on the bottom of the clear shallows, and the lines of foam round the island.
         // (Painted into a layer, and painted again only when its clock steps, fifteen times a
@@ -1983,140 +2094,146 @@ Item {
             y: look.islandBase
             visible: scene.showIsland
 
-            Item {
-                // The mound is lit from the sun's side and rounds away into shade on the other,
-                // more of it lit the higher the sun.
-                Shape {
-                    id: dune
-                    preferredRendererType: Shape.CurveRenderer
-                    readonly property real high: Math.max(0, Math.min(1, scene.sun.elevation / 60))
-                    ShapePath {
-                        strokeColor: "transparent"
-                        fillGradient: RadialGradient {
-                            centerX: -look.islandW * 0.2 * look.duneLight
-                            centerY: -look.islandH
-                            centerRadius: look.islandW * 0.85
-                            focalX: centerX
-                            focalY: centerY
-                            GradientStop { position: 0; color: Qt.lighter(look.sandLitA, 1.04) }
-                            // (Lit and shaded sand meet over a short soft edge.)
-                            GradientStop { position: 0.5 + 0.12 * dune.high; color: look.sandLitA }
-                            GradientStop { position: 0.555 + 0.12 * dune.high; color: Qt.tint(look.sandLitA, Qt.alpha(look.sandShadeA, 0.4)) }
-                            // (Evenly lit: only a little deeper at the far end.)
-                            GradientStop { position: 0.8 + 0.1 * dune.high; color: Qt.tint(look.sandLitA, Qt.alpha(look.sandShadeA, 0.7)) }
-                            GradientStop { position: 1; color: Qt.tint(look.sandLitA, Qt.alpha(look.sandShadeA, 0.7)) }
-                        }
-                        PathSvg { path: Shapes.islandRoundPath(look.islandW, look.islandH, look.apron) }
-                    }
-                    // The mound modelled in soft tones: its far end (away from the sun) and its
-                    // lower slope, all along the front, a deeper tan.
-                    // (Either end as far as the sun is from it, `a` the right's share: a ramp
-                    // from 0.05 of the width left of the middle, 0.3 at a quarter right of it and
-                    // 0.62 at the end, and its mirror image, added up.)
-                    ShapePath {
-                        id: farEnd
-                        readonly property real a: (1 + look.duneLight) / 2
-                        strokeColor: "transparent"
-                        fillGradient: LinearGradient {
-                            x1: -look.islandW * 0.5; y1: 0; x2: look.islandW * 0.5; y2: 0
-                            GradientStop { position: 0; color: Qt.alpha(look.sandDeepA, 0.62 * (1 - farEnd.a)) }
-                            GradientStop { position: 0.2475; color: Qt.alpha(look.sandDeepA, 0.3 * (1 - farEnd.a)) }
-                            GradientStop { position: 0.45; color: Qt.alpha(look.sandDeepA, 0.0992 * (1 - farEnd.a)) }
-                            GradientStop { position: 0.55; color: Qt.alpha(look.sandDeepA, 0.0992 * farEnd.a) }
-                            GradientStop { position: 0.7525; color: Qt.alpha(look.sandDeepA, 0.3 * farEnd.a) }
-                            GradientStop { position: 1; color: Qt.alpha(look.sandDeepA, 0.62 * farEnd.a) }
-                        }
-                        PathSvg { path: Shapes.islandRoundPath(look.islandW, look.islandH, look.apron) }
-                    }
-                    ShapePath {
-                        strokeColor: "transparent"
-                        fillGradient: LinearGradient {
-                            x1: 0; y1: -look.islandH * 0.25; x2: 0; y2: look.islandH * look.apron
-                            GradientStop { position: 0; color: Qt.alpha(look.sandDeepA, 0) }
-                            GradientStop { position: 0.6; color: Qt.alpha(look.sandDeepA, 0.2) }
-                            GradientStop { position: 1; color: Qt.alpha(look.sandDeepA, 0.5) }
-                        }
-                        PathSvg { path: Shapes.islandRoundPath(look.islandW, look.islandH, look.apron) }
-                    }
-                }
-            }
+            // The sand itself and its texture, kept as one picture: nothing in it moves, and the
+            // light on it turns only with the sun.
+            KeptOnIsland {
+                bounds: Qt.rect(-look.islandW * 0.5 - 3, -look.islandH - 3, look.islandW + 6, look.islandH * (1 + look.apron) + 6)
 
-            // Texture in the sand: fine speckles, its gentle hollows, little dots of darker sand
-            // and a few wind ripples on the beach.
-            Repeater {
-                model: 46
-                delegate: Rectangle {
-                    required property int index
-                    readonly property point at: look.islandPoint(-0.85 + 1.7 * Shapes.hash(index * 3.3), -0.6 + 1.5 * Shapes.hash(index * 7.1))
-                    readonly property real rr: Math.max(0.7, look.height * look.zoom * (0.0008 + 0.0009 * Shapes.hash(index * 5.9)))
-                    x: at.x - rr
-                    y: at.y - rr
-                    width: 2 * rr
-                    height: 2 * rr
-                    radius: rr
-                    color: Shapes.hash(index * 1.3) < 0.7 ? Qt.darker(look.pal.sandShade, 1.15) : Qt.lighter(look.pal.sandLit, 1.08)
-                    opacity: 0.45
+                Item {
+                    // The mound is lit from the sun's side and rounds away into shade on the other,
+                    // more of it lit the higher the sun.
+                    Shape {
+                        id: dune
+                        preferredRendererType: Shape.CurveRenderer
+                        readonly property real high: Math.max(0, Math.min(1, scene.sun.elevation / 60))
+                        ShapePath {
+                            strokeColor: "transparent"
+                            fillGradient: RadialGradient {
+                                centerX: -look.islandW * 0.2 * look.duneLight
+                                centerY: -look.islandH
+                                centerRadius: look.islandW * 0.85
+                                focalX: centerX
+                                focalY: centerY
+                                GradientStop { position: 0; color: Qt.lighter(look.sandLitA, 1.04) }
+                                // (Lit and shaded sand meet over a short soft edge.)
+                                GradientStop { position: 0.5 + 0.12 * dune.high; color: look.sandLitA }
+                                GradientStop { position: 0.555 + 0.12 * dune.high; color: Qt.tint(look.sandLitA, Qt.alpha(look.sandShadeA, 0.4)) }
+                                // (Evenly lit: only a little deeper at the far end.)
+                                GradientStop { position: 0.8 + 0.1 * dune.high; color: Qt.tint(look.sandLitA, Qt.alpha(look.sandShadeA, 0.7)) }
+                                GradientStop { position: 1; color: Qt.tint(look.sandLitA, Qt.alpha(look.sandShadeA, 0.7)) }
+                            }
+                            PathSvg { path: Shapes.islandRoundPath(look.islandW, look.islandH, look.apron) }
+                        }
+                        // The mound modelled in soft tones: its far end (away from the sun) and its
+                        // lower slope, all along the front, a deeper tan.
+                        // (Either end as far as the sun is from it, `a` the right's share: a ramp
+                        // from 0.05 of the width left of the middle, 0.3 at a quarter right of it and
+                        // 0.62 at the end, and its mirror image, added up.)
+                        ShapePath {
+                            id: farEnd
+                            readonly property real a: (1 + look.duneLight) / 2
+                            strokeColor: "transparent"
+                            fillGradient: LinearGradient {
+                                x1: -look.islandW * 0.5; y1: 0; x2: look.islandW * 0.5; y2: 0
+                                GradientStop { position: 0; color: Qt.alpha(look.sandDeepA, 0.62 * (1 - farEnd.a)) }
+                                GradientStop { position: 0.2475; color: Qt.alpha(look.sandDeepA, 0.3 * (1 - farEnd.a)) }
+                                GradientStop { position: 0.45; color: Qt.alpha(look.sandDeepA, 0.0992 * (1 - farEnd.a)) }
+                                GradientStop { position: 0.55; color: Qt.alpha(look.sandDeepA, 0.0992 * farEnd.a) }
+                                GradientStop { position: 0.7525; color: Qt.alpha(look.sandDeepA, 0.3 * farEnd.a) }
+                                GradientStop { position: 1; color: Qt.alpha(look.sandDeepA, 0.62 * farEnd.a) }
+                            }
+                            PathSvg { path: Shapes.islandRoundPath(look.islandW, look.islandH, look.apron) }
+                        }
+                        ShapePath {
+                            strokeColor: "transparent"
+                            fillGradient: LinearGradient {
+                                x1: 0; y1: -look.islandH * 0.25; x2: 0; y2: look.islandH * look.apron
+                                GradientStop { position: 0; color: Qt.alpha(look.sandDeepA, 0) }
+                                GradientStop { position: 0.6; color: Qt.alpha(look.sandDeepA, 0.2) }
+                                GradientStop { position: 1; color: Qt.alpha(look.sandDeepA, 0.5) }
+                            }
+                            PathSvg { path: Shapes.islandRoundPath(look.islandW, look.islandH, look.apron) }
+                        }
+                    }
                 }
-            }
-            // The hollows, as flat patches a tone darker, long and low.
-            Repeater {
-                model: 9
-                delegate: Shape {
-                    id: hollow
-                    required property int index
-                    readonly property point at: look.islandPoint(-0.72 + 1.44 * Shapes.hash(index * 3.7 + 0.6), -0.35 + 1.1 * Shapes.hash(index * 5.3 + 0.2))
-                    readonly property real rw: look.islandW * (0.035 + 0.06 * Shapes.hash(index * 2.1 + 0.9))
-                    readonly property real rh: rw * (0.16 + 0.1 * Shapes.hash(index * 8.3))
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeColor: "transparent"
-                        fillColor: Qt.alpha(Qt.tint(look.sandShadeA, Qt.alpha(look.wetSandA, 0.3)), 0.5)
-                        PathSvg {
-                            path: {
-                                const n = 10, pts = []
-                                for (let i = 0; i < n; i++) {
-                                    const a = 2 * Math.PI * i / n, m = 0.8 + 0.4 * Shapes.hash(hollow.index * 11 + i * 1.7)
-                                    pts.push([hollow.at.x + Math.cos(a) * hollow.rw * m, hollow.at.y + Math.sin(a) * hollow.rh * m])
+
+                // Texture in the sand: fine speckles, its gentle hollows, little dots of darker sand
+                // and a few wind ripples on the beach.
+                Repeater {
+                    model: 46
+                    delegate: Rectangle {
+                        required property int index
+                        readonly property point at: look.islandPoint(-0.85 + 1.7 * Shapes.hash(index * 3.3), -0.6 + 1.5 * Shapes.hash(index * 7.1))
+                        readonly property real rr: Math.max(0.7, look.height * look.zoom * (0.0008 + 0.0009 * Shapes.hash(index * 5.9)))
+                        x: at.x - rr
+                        y: at.y - rr
+                        width: 2 * rr
+                        height: 2 * rr
+                        radius: rr
+                        color: Shapes.hash(index * 1.3) < 0.7 ? Qt.darker(look.pal.sandShade, 1.15) : Qt.lighter(look.pal.sandLit, 1.08)
+                        opacity: 0.45
+                    }
+                }
+                // The hollows, as flat patches a tone darker, long and low.
+                Repeater {
+                    model: 9
+                    delegate: Shape {
+                        id: hollow
+                        required property int index
+                        readonly property point at: look.islandPoint(-0.72 + 1.44 * Shapes.hash(index * 3.7 + 0.6), -0.35 + 1.1 * Shapes.hash(index * 5.3 + 0.2))
+                        readonly property real rw: look.islandW * (0.035 + 0.06 * Shapes.hash(index * 2.1 + 0.9))
+                        readonly property real rh: rw * (0.16 + 0.1 * Shapes.hash(index * 8.3))
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: "transparent"
+                            fillColor: Qt.alpha(Qt.tint(look.sandShadeA, Qt.alpha(look.wetSandA, 0.3)), 0.5)
+                            PathSvg {
+                                path: {
+                                    const n = 10, pts = []
+                                    for (let i = 0; i < n; i++) {
+                                        const a = 2 * Math.PI * i / n, m = 0.8 + 0.4 * Shapes.hash(hollow.index * 11 + i * 1.7)
+                                        pts.push([hollow.at.x + Math.cos(a) * hollow.rw * m, hollow.at.y + Math.sin(a) * hollow.rh * m])
+                                    }
+                                    return Art.smoothClosed(pts)
                                 }
-                                return Art.smoothClosed(pts)
                             }
                         }
                     }
                 }
-            }
-            Repeater {
-                model: 32
-                delegate: Rectangle {
-                    required property int index
-                    readonly property real v: -0.55 + 1.45 * Shapes.hash(index * 7.1 + 0.4)
-                    readonly property point at: look.islandPoint(-0.88 + 1.76 * Shapes.hash(index * 3.3 + 0.2), v)
-                    readonly property real rr: Math.max(0.7, look.height * look.zoom * (0.0008 + 0.0016 * Math.pow(Shapes.hash(index * 5.9 + 0.1), 3)))
-                    x: at.x - rr
-                    y: at.y - rr * 0.7
-                    width: 2 * rr
-                    height: 1.4 * rr
-                    radius: rr * 0.7
-                    // (Little dots of darker sand, and here and there a grey pebble.)
-                    // (Faint: any darker and the finish would ink round each.)
-                    color: Shapes.hash(index * 1.3) < 0.75 ? Qt.darker(look.sandShadeA, 1.16) : Qt.tint(look.rockA, Qt.alpha(look.sandShadeA, 0.55))
-                    antialiasing: true
-                    opacity: 0.75
+                Repeater {
+                    model: 32
+                    delegate: Rectangle {
+                        required property int index
+                        readonly property real v: -0.55 + 1.45 * Shapes.hash(index * 7.1 + 0.4)
+                        readonly property point at: look.islandPoint(-0.88 + 1.76 * Shapes.hash(index * 3.3 + 0.2), v)
+                        readonly property real rr: Math.max(0.7, look.height * look.zoom * (0.0008 + 0.0016 * Math.pow(Shapes.hash(index * 5.9 + 0.1), 3)))
+                        x: at.x - rr
+                        y: at.y - rr * 0.7
+                        width: 2 * rr
+                        height: 1.4 * rr
+                        radius: rr * 0.7
+                        // (Little dots of darker sand, and here and there a grey pebble.)
+                        // (Faint: any darker and the finish would ink round each.)
+                        color: Shapes.hash(index * 1.3) < 0.75 ? Qt.darker(look.sandShadeA, 1.16) : Qt.tint(look.rockA, Qt.alpha(look.sandShadeA, 0.55))
+                        antialiasing: true
+                        opacity: 0.75
+                    }
                 }
-            }
-            Repeater {
-                model: 7
-                delegate: Shape {
-                    id: ripple
-                    required property int index
-                    readonly property point at: look.islandPoint(-0.6 + 1.2 * Shapes.hash(index * 4.7 + 0.3), 0.25 + 0.55 * Shapes.hash(index * 2.3 + 0.1))
-                    readonly property real w: look.islandW * (0.05 + 0.04 * Shapes.hash(index * 6.1))
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeColor: Qt.alpha(look.pal.sandShade, 0.5)
-                        strokeWidth: Math.max(1, look.height * look.zoom * 0.0016)
-                        fillColor: "transparent"
-                        capStyle: ShapePath.RoundCap
-                        PathSvg { path: `M ${ripple.at.x - ripple.w} ${ripple.at.y} Q ${ripple.at.x - ripple.w / 2} ${ripple.at.y - ripple.w * 0.12} ${ripple.at.x} ${ripple.at.y} Q ${ripple.at.x + ripple.w / 2} ${ripple.at.y + ripple.w * 0.12} ${ripple.at.x + ripple.w} ${ripple.at.y}` }
+                Repeater {
+                    model: 7
+                    delegate: Shape {
+                        id: ripple
+                        required property int index
+                        readonly property point at: look.islandPoint(-0.6 + 1.2 * Shapes.hash(index * 4.7 + 0.3), 0.25 + 0.55 * Shapes.hash(index * 2.3 + 0.1))
+                        readonly property real w: look.islandW * (0.05 + 0.04 * Shapes.hash(index * 6.1))
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: Qt.alpha(look.pal.sandShade, 0.5)
+                            strokeWidth: Math.max(1, look.height * look.zoom * 0.0016)
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathSvg { path: `M ${ripple.at.x - ripple.w} ${ripple.at.y} Q ${ripple.at.x - ripple.w / 2} ${ripple.at.y - ripple.w * 0.12} ${ripple.at.x} ${ripple.at.y} Q ${ripple.at.x + ripple.w / 2} ${ripple.at.y + ripple.w * 0.12} ${ripple.at.x + ripple.w} ${ripple.at.y}` }
+                        }
                     }
                 }
             }
@@ -2130,6 +2247,7 @@ Item {
                 width: look.islandW * 1.24
                 height: look.islandH * (0.7 + look.apron + 0.3)
                 fragmentShader: "../shaders/shore.frag.qsb"
+                property var strip: shoreTable
                 property size size: Qt.size(width, height)
                 property point origin: Qt.point(look.islandW * 0.62, look.islandH * 0.7)
                 property real w: look.islandW
@@ -2141,118 +2259,125 @@ Item {
                 property color foam: look.surfFoam
             }
 
-            // Puddles the rain leaves in the sand's hollows while it is wet through, the sky in
-            // them; they shrink away as it dries.
-            Repeater {
-                model: look.rainWet > 0.5 ? [[0.3, 0.74, 30, 1], [-0.42, 0.34, 22, 0.8], [0.66, 0.16, 18, 0.9], [-0.08, 0.6, 26, 0.7], [0.5, -0.2, 16, 0.85]] : []
-                delegate: Rectangle {
-                    id: puddle
-                    required property var modelData
-                    readonly property point at: look.islandPoint(modelData[0], modelData[1])
-                    readonly property real k: look.kAt(modelData[1])
-                    readonly property real full: Math.min(1, (look.rainWet - 0.5) / 0.35) * modelData[3]
-                    x: at.x - width / 2
-                    y: at.y - height / 2
-                    width: modelData[2] * 2 * k * (0.55 + 0.45 * full)
-                    height: width
-                    radius: width / 2
-                    antialiasing: true
-                    transform: Scale { yScale: 0.2; origin.y: puddle.height / 2 }
-                    color: Qt.tint(look.skyAt(look.horizonY * 0.8), Qt.alpha(look.sandShadeA, 0.3))
-                    border.color: Qt.alpha(Qt.darker(look.sandShadeA, 1.3), 0.6)
-                    border.width: 2
-                    opacity: 0.8 * full
-                    // (The sky's light in it.)
-                    Rectangle {
-                        x: parent.width * 0.2; y: parent.height * 0.16; width: parent.width * 0.42; height: parent.height * 0.3
-                        radius: height / 2; antialiasing: true; color: Qt.rgba(1, 1, 1, 0.28)
+            // What lies on the sand and grows out of it, another: the puddles, the shadows, the
+            // grass and the bushes. (Over the shore's wet sand, which moves, and under all that
+            // stands on the island.)
+            KeptOnIsland {
+                bounds: Qt.rect(-look.islandW * 0.85, -look.islandH * 2.1, look.islandW * 1.7, look.islandH * 2.85)
+
+                // Puddles the rain leaves in the sand's hollows while it is wet through, the sky in
+                // them; they shrink away as it dries.
+                Repeater {
+                    model: look.rainWet > 0.5 ? [[0.3, 0.74, 30, 1], [-0.42, 0.34, 22, 0.8], [0.66, 0.16, 18, 0.9], [-0.08, 0.6, 26, 0.7], [0.5, -0.2, 16, 0.85]] : []
+                    delegate: Rectangle {
+                        id: puddle
+                        required property var modelData
+                        readonly property point at: look.islandPoint(modelData[0], modelData[1])
+                        readonly property real k: look.kAt(modelData[1])
+                        readonly property real full: Math.min(1, (look.rainWet - 0.5) / 0.35) * modelData[3]
+                        x: at.x - width / 2
+                        y: at.y - height / 2
+                        width: modelData[2] * 2 * k * (0.55 + 0.45 * full)
+                        height: width
+                        radius: width / 2
+                        antialiasing: true
+                        transform: Scale { yScale: 0.2; origin.y: puddle.height / 2 }
+                        color: Qt.tint(look.skyAt(look.horizonY * 0.8), Qt.alpha(look.sandShadeA, 0.3))
+                        border.color: Qt.alpha(Qt.darker(look.sandShadeA, 1.3), 0.6)
+                        border.width: 2
+                        opacity: 0.8 * full
+                        // (The sky's light in it.)
+                        Rectangle {
+                            x: parent.width * 0.2; y: parent.height * 0.16; width: parent.width * 0.42; height: parent.height * 0.3
+                            radius: height / 2; antialiasing: true; color: Qt.rgba(1, 1, 1, 0.28)
+                        }
                     }
                 }
-            }
 
-            // The palm's, the landmark's and the shelter's shadows on the sand (under the grass and
-            // bushes, which stand on it).
-            SandShadow {
-                look: look
-                area: Qt.rect(-look.islandW * 0.75, -look.islandH * 1.6, look.islandW * 1.5, look.islandH * 2.3)
-                readonly property real unit: look.islandW * 0.42
-                polys: Shadow.palmShadow({ u: -0.19, v: -1.3, height: palm.size / unit, lean: palm.lean * palm.size / unit, frond: look.form.shade }, look.shadowDir)
-                       .concat(Shadow.standingShadow(look.landmark ? look.landmark.faces : [], look.shadowDir), campBack.shadow)
-                // (Light and cool, a soft violet-brown over the sand.)
-                color: Qt.tint(look.sandLitA, Qt.rgba(0.56, 0.44, 0.46, 0.5))
-                strength: 0.6 * look.shadowStrength
-            }
-            // And the soft shade right round the palm's foot.
-            ContactShadow {
-                look: lookRoot
-                x: lookRoot.palmFoot.x
-                y: lookRoot.palmFoot.y
-                w: palm.size * lookRoot.form.foot * 2.6
-            }
+                // The palm's, the landmark's and the shelter's shadows on the sand (under the grass and
+                // bushes, which stand on it).
+                SandShadow {
+                    look: look
+                    area: Qt.rect(-look.islandW * 0.75, -look.islandH * 1.6, look.islandW * 1.5, look.islandH * 2.3)
+                    readonly property real unit: look.islandW * 0.42
+                    polys: Shadow.palmShadow({ u: -0.19, v: -1.3, height: palm.size / unit, lean: palm.lean * palm.size / unit, frond: look.form.shade }, look.shadowDir)
+                           .concat(Shadow.standingShadow(look.landmark ? look.landmark.faces : [], look.shadowDir), campBack.shadow)
+                    // (Light and cool, a soft violet-brown over the sand.)
+                    color: Qt.tint(look.sandLitA, Qt.rgba(0.56, 0.44, 0.46, 0.5))
+                    strength: 0.6 * look.shadowStrength
+                }
+                // And the soft shade right round the palm's foot.
+                ContactShadow {
+                    look: lookRoot
+                    x: lookRoot.palmFoot.x
+                    y: lookRoot.palmFoot.y
+                    w: palm.size * lookRoot.form.foot * 2.6
+                }
 
-            // Tufts of beach grass, lit at the tips.
-            Repeater {
-                model: look.theme === "flat" ? [[-0.32, -0.75], [-0.05, -0.85], [0.42, -0.6], [-0.62, -0.25], [0.66, -0.15], [-0.22, -0.55]]
-                     : [[-0.62, -0.25], [0.66, -0.15], [0.3, 0.1], [-0.4, 0.05]]
-                delegate: Shape {
-                    id: tuft
-                    required property var modelData
-                    required property int index
-                    readonly property point at: look.islandPoint(modelData[0], modelData[1])
-                    readonly property real h: look.height * look.zoom * (0.02 + 0.012 * Shapes.hash(index * 3.7))
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        fillRule: ShapePath.WindingFill
-                        // (Each blade inked.)
-                        strokeColor: Qt.alpha(Qt.tint(look.inkColor, Qt.alpha(look.leafDarkA, 0.6)), 0.75)
-                        strokeWidth: look.inkWidth * 0.45
-                        joinStyle: ShapePath.RoundJoin
-                        fillGradient: LinearGradient {
-                            x1: 0; y1: tuft.at.y; x2: 0; y2: tuft.at.y - tuft.h
-                            GradientStop { position: 0; color: Qt.darker(look.grass, 1.25) }
-                            GradientStop { position: 1; color: Qt.lighter(look.grass, 1.25) }
-                        }
-                        PathSvg {
-                            path: {
-                                const x = tuft.at.x, y = tuft.at.y, h = tuft.h, w = h * 0.16
-                                let d = ""
-                                for (let i = 0; i < 7; i++) {
-                                    const lean = (i - 3) * 0.32 + (Shapes.hash(tuft.index * 9 + i) - 0.5) * 0.3
-                                    const tall = h * (0.6 + 0.4 * Shapes.hash(tuft.index * 5 + i))
-                                    const bx = x + (i - 3) * w * 0.7
-                                    d += ` M ${bx - w / 2} ${y} Q ${bx + lean * tall * 0.3} ${y - tall * 0.6} ${bx + lean * tall} ${y - tall} Q ${bx + lean * tall * 0.2} ${y - tall * 0.5} ${bx + w / 2} ${y} Z`
+                // Tufts of beach grass, lit at the tips.
+                Repeater {
+                    model: look.theme === "flat" ? [[-0.32, -0.75], [-0.05, -0.85], [0.42, -0.6], [-0.62, -0.25], [0.66, -0.15], [-0.22, -0.55]]
+                         : [[-0.62, -0.25], [0.66, -0.15], [0.3, 0.1], [-0.4, 0.05]]
+                    delegate: Shape {
+                        id: tuft
+                        required property var modelData
+                        required property int index
+                        readonly property point at: look.islandPoint(modelData[0], modelData[1])
+                        readonly property real h: look.height * look.zoom * (0.02 + 0.012 * Shapes.hash(index * 3.7))
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            fillRule: ShapePath.WindingFill
+                            // (Each blade inked.)
+                            strokeColor: Qt.alpha(Qt.tint(look.inkColor, Qt.alpha(look.leafDarkA, 0.6)), 0.75)
+                            strokeWidth: look.inkWidth * 0.45
+                            joinStyle: ShapePath.RoundJoin
+                            fillGradient: LinearGradient {
+                                x1: 0; y1: tuft.at.y; x2: 0; y2: tuft.at.y - tuft.h
+                                GradientStop { position: 0; color: Qt.darker(look.grass, 1.25) }
+                                GradientStop { position: 1; color: Qt.lighter(look.grass, 1.25) }
+                            }
+                            PathSvg {
+                                path: {
+                                    const x = tuft.at.x, y = tuft.at.y, h = tuft.h, w = h * 0.16
+                                    let d = ""
+                                    for (let i = 0; i < 7; i++) {
+                                        const lean = (i - 3) * 0.32 + (Shapes.hash(tuft.index * 9 + i) - 0.5) * 0.3
+                                        const tall = h * (0.6 + 0.4 * Shapes.hash(tuft.index * 5 + i))
+                                        const bx = x + (i - 3) * w * 0.7
+                                        d += ` M ${bx - w / 2} ${y} Q ${bx + lean * tall * 0.3} ${y - tall * 0.6} ${bx + lean * tall} ${y - tall} Q ${bx + lean * tall * 0.2} ${y - tall * 0.5} ${bx + w / 2} ${y} Z`
+                                    }
+                                    return d
                                 }
-                                return d
                             }
                         }
                     }
                 }
-            }
 
-            // The lone palm: a low thicket of bushes either side of its foot.
-            Repeater {
-                model: look.theme !== "flat" ? []
-                     : [[-0.44, 0.04, 5, 84, 0], [-0.3, 0.05, 5, 81, 1], [0.02, 0.046, 5, 82, 0], [-0.38, 0.034, 5, 85, 2], [-0.2, 0.036, 5, 83, 2], [-0.06, 0.032, 5, 86, 1], [0.1, 0.03, 5, 87, 2]]
-                delegate: Bush {
-                    required property var modelData
-                    base: look.islandPoint(modelData[0], -1.0)
-                    size: look.height * look.zoom * modelData[1]
-                    count: modelData[2]
-                    seed: modelData[3]
-                    colour: [Qt.tint(look.leafDarkA, Qt.alpha(look.leafA, 0.45)), look.bushA, Qt.lighter(look.bushA, 1.18)][modelData[4]]
+                // The lone palm: a low thicket of bushes either side of its foot.
+                Repeater {
+                    model: look.theme !== "flat" ? []
+                         : [[-0.44, 0.04, 5, 84, 0], [-0.3, 0.05, 5, 81, 1], [0.02, 0.046, 5, 82, 0], [-0.38, 0.034, 5, 85, 2], [-0.2, 0.036, 5, 83, 2], [-0.06, 0.032, 5, 86, 1], [0.1, 0.03, 5, 87, 2]]
+                    delegate: Bush {
+                        required property var modelData
+                        base: look.islandPoint(modelData[0], -1.0)
+                        size: look.height * look.zoom * modelData[1]
+                        count: modelData[2]
+                        seed: modelData[3]
+                        colour: [Qt.tint(look.leafDarkA, Qt.alpha(look.leafA, 0.45)), look.bushA, Qt.lighter(look.bushA, 1.18)][modelData[4]]
+                    }
                 }
-            }
 
-            // What stands on this island besides its palm, with the soft shade round its foot.
-            Repeater {
-                model: look.landmark ? look.landmark.feet : []
-                delegate: ContactShadow {
-                    required property var modelData
-                    readonly property point foot: lookRoot.islandPoint(modelData[0], modelData[1])
-                    look: lookRoot
-                    x: foot.x
-                    y: foot.y
-                    w: modelData[2] * lookRoot.height * lookRoot.zoom * 1.5
+                // What stands on this island besides its palm, with the soft shade round its foot.
+                Repeater {
+                    model: look.landmark ? look.landmark.feet : []
+                    delegate: ContactShadow {
+                        required property var modelData
+                        readonly property point foot: lookRoot.islandPoint(modelData[0], modelData[1])
+                        look: lookRoot
+                        x: foot.x
+                        y: foot.y
+                        w: modelData[2] * lookRoot.height * lookRoot.zoom * 1.5
+                    }
                 }
             }
             Landmark { look: lookRoot }
@@ -2312,6 +2437,7 @@ Item {
                     id: palm
                     function byDay(c) { return Qt.rgba(c[0], c[1], c[2], c[3] * (1 - look.night)) }
                     island: look.theme
+                    sharp: 2 * scene.dpr * scene.drawScale
                     size: look.height * look.form.size * look.zoom
                     time: look.islandT
                     trunkColor: Qt.tint(look.woodA, byDay(look.form.bark))

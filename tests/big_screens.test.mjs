@@ -44,8 +44,11 @@ test("every large layer is painted at the draw scale", () => {
     assert.match(lit, /property size textureSize: Qt\.size\(0, 0\)/);
     assert.match(lit, /layer\.textureSize: textureSize\n/);
     assert.match(nightSky, /layer\.textureSize: sky\.scene\.layerSize\(width, height\)/);
-    // (The finish's grain, one dot to a pixel of the picture as it is painted.)
-    assert.match(look, /property size pixels: Qt\.size\(Math\.round\(scene\.physicalWidth \* scene\.drawScale\), Math\.round\(scene\.physicalHeight \* scene\.drawScale\)\)/);
+    // (The finish's grain, and what else it lays on each pixel, one texel to a pixel of the
+    // picture as it is painted.)
+    assert.match(look, /readonly property size paintedPixels: Qt\.size\(Math\.max\(1, Math\.round\(scene\.physicalWidth \* scene\.drawScale\)\), Math\.max\(1, Math\.round\(scene\.physicalHeight \* scene\.drawScale\)\)\)/);
+    assert.match(look, /property size pixels: look\.paintedPixels/);
+    assert.match(look, /id: paperTable\s*sourceItem: paperSheet\s*textureSize: look\.paintedPixels\s*smooth: false/);
 });
 
 // Kept, finished, in a layer of its own, whatever the screen: the window is drawn once more after

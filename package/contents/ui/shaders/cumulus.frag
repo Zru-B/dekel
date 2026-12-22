@@ -46,6 +46,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 l9;
     float hgt;
     float wide;
+    vec2 shown;
 };
 
 float hash(vec2 p) {
@@ -152,6 +153,13 @@ void field(vec2 q, float fs) {
 
 void main() {
     vec2 uv = qt_TexCoord0;
+    // (Painted only where it can be seen: `shown`, the rows of it within the sky, from the top
+    // one to the bottom one as shares of its height. A tall heap stands half above the top of
+    // the screen.)
+    if (uv.y < shown.x || uv.y > shown.y) {
+        fragColor = vec4(0.0);
+        return;
+    }
     float aspect = size.x / size.y;
     vec2 q = vec2(uv.x * aspect, uv.y);
     layOut();

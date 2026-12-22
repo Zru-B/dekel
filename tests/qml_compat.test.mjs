@@ -97,3 +97,16 @@ test("module constants are declared before code that uses them", () => {
     assert.deepEqual(lateConstants("export function f() { return B + D; }\nconst A = 1, B = 2;\nlet C = [1,\n    2],\n    D = 3;"),
                      ["1 uses B (declared at 2)", "1 uses D (declared at 5)"]);
 });
+
+// An Item's own `left`, `top`, `right`, `bottom`, its two centres and its baseline (the lines its
+// anchors hold on to) are final: a QML file that declares a property by one of those names does
+// not load at all ("Cannot override FINAL property"), and whatever uses it draws nothing.
+test("no QML file names a property of its own after one of an Item's anchor lines", () => {
+    const found = [];
+    for (const f of files("package/contents/ui").concat(files("tools")).filter(f => f.endsWith(".qml")))
+        code(readFileSync(f, "utf8")).split("\n").forEach((line, i) => {
+            if (/^\s*(?:readonly\s+|required\s+|default\s+)*property\s+[\w.<>]+\s+(left|top|right|bottom|horizontalCenter|verticalCenter|baseline)\b/.test(line))
+                found.push(`${f}:${i + 1}`);
+        });
+    assert.deepEqual(found, []);
+});

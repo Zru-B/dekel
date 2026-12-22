@@ -1,5 +1,6 @@
 import QtQuick
 import "landmarks.mjs" as Landmarks
+import "lampbeam.mjs" as Beams
 
 // The lighthouse's beams, sweeping round after dark (shaders/lampbeam.frag). Drawn twice: once
 // behind everything on the island (`side` -1, the beams beyond the lamp), once in front of the
@@ -35,9 +36,13 @@ Item {
         property point at: Qt.point(width / 2, beam.above * beam.h)
         property real unit: beam.h
         // (Once round in 24 seconds, clockwise seen from above. It shows up best in fog.)
-        property real turn: beam.visible ? (beam.look.islandClock % 24) / 24 * 2 * Math.PI : 0
+        readonly property real turn: beam.visible ? (beam.look.islandClock % 24) / 24 * 2 * Math.PI : 0
+        // Where the two beams point now and how bright each is in this layer (lampbeam.mjs).
+        readonly property var now: Beams.beams(turn, beam.rise, beam.side)
+        property vector4d beamA: Qt.vector4d(now.a[0], now.a[1], now.a[2], now.a[3])
+        property vector4d beamB: Qt.vector4d(now.b[0], now.b[1], now.b[2], now.b[3])
+        property point gain: Qt.point(now.gain[0], now.gain[1])
+        property real flash: now.flash
         property real strength: beam.dark * (0.5 + 0.35 * beam.look.fog)
-        property real rise: beam.rise
-        property real side: beam.side
     }
 }

@@ -51,7 +51,7 @@ test("every shader with David Hoskins' functions credits them, and the notice li
         assert.match(readFileSync(join(dir, f), "utf8"), /"Hash without Sine" by David Hoskins \(NOTICE\.md\)/, f);
         assert.ok(section.includes("`" + f + "`"), `${f} is not in the notice`);
     }
-    const listed = [...section.slice(0, section.indexOf("`lagoonrain.frag`")).matchAll(/`([\w]+\.(?:frag|glsl))`/g)].map(m => m[1]);
+    const listed = [...section.slice(0, section.indexOf("`lagoonrain.frag`")).matchAll(/`([\w]+\.(?:frag|vert|glsl))`/g)].map(m => m[1]);
     assert.deepEqual(listed.sort(), using.sort());
 });
 

@@ -12,6 +12,10 @@
 //   body    the painter of the thing itself
 //   fire    ... of what burns, day and night (the lava)
 //   lamps   ... of what is lit only after dark, and its glow on what is round it
+//   fireBox, lampsBox   the room either of those takes up, given the same E (but for its
+//           canvas): [left, top, right, bottom] in pixels from the island's origin. They lie in
+//           a corner of the landmark's area, and are laid over the scene in every frame: a
+//           painting no bigger than they are costs that much less
 //   feet    where it meets the sand, for the shade there: [u, v, half its width in h]
 //   pulse   how far its lamps dim and brighten again
 //   faces   its outline from the front, for its shadow: polygons of { u, v, up } in island
@@ -310,6 +314,15 @@ function volcanoFire(E) {
         if (stream.width > 0.0078) stroke(E, p, w * 0.24, "#ffe07a");
     }
 }
+// The room the lava takes up, and its glow after dark, round the mouth and down the cone.
+function volcanoFireBox(E) {
+    const { x, y } = crater(E), h = E.h;
+    return [x - 0.05 * h, y - 0.018 * h, x + 0.05 * h, y + 0.16 * h];
+}
+function volcanoLampsBox(E) {
+    const { x, y } = crater(E), h = E.h;
+    return [x - 0.105 * h, y - 0.11 * h, x + 0.105 * h, y + 0.185 * h];
+}
 function volcanoLamps(E) {
     const { h } = E, { x, y } = crater(E);
     glow(E, x, y - 0.004 * h, 0.1 * h, "#ff8a3a", 0.75);
@@ -419,6 +432,12 @@ function ruinsBody(E) {
     hanging(E, x - 0.0565 * h, spring - ro * 0.3, 0.036 * h, 6);
     for (const [u, v, s, seed] of [[-0.72, -0.94, 0.034, 1], [-0.22, -0.94, 0.03, 3], [0.0, -0.95, 0.034, 4], [0.22, -0.96, 0.026, 5], [0.72, -0.95, 0.03, 6]]) fern(E, P(u, v), s * h, "#5c9447", seed);
 }
+// The room the carvings' light takes up: each one's glow reaches 4.2 of its radius.
+function ruinsLampsBox(E) {
+    const all = carvings(E), reach = Math.max(...all.map(c => c[2])) * 4.4;
+    return [Math.min(...all.map(c => c[0])) - reach, Math.min(...all.map(c => c[1])) - reach,
+            Math.max(...all.map(c => c[0])) + reach, Math.max(...all.map(c => c[1])) + reach];
+}
 function ruinsLamps(E) {
     for (const [x, y, r, way] of carvings(E)) {
         glow(E, x, y, r * 4.2, "#5cf2d2", 0.5);
@@ -493,6 +512,11 @@ function bambooBody(E) {
     oval(E, x, y - s * 1.0, s * 0.07, s * 0.095, 0, shade(c));
     moss(E, x + s * 0.2, y - s * 0.8, s * 0.26, 3);
     moss(E, x - s * 0.1, y + s * 0.01, s * 0.5, 6);
+}
+// The room the stone lantern's light takes up: its glow reaches 2.1 of the lantern's size.
+function bambooLampsBox(E) {
+    const { window: [x, y], s } = lantern(E);
+    return [x - 2.2 * s, y - 2.2 * s, x + 2.2 * s, y + 2.2 * s];
 }
 function bambooLamps(E) {
     const { window: [x, y], s, w, t } = lantern(E);
@@ -638,6 +662,11 @@ function lighthouseBody(E) {
     }
     for (const [u, v, s] of [[-0.57, -0.88, 0.028], [-0.12, -0.96, 0.026], [0.0, -0.97, 0.034], [0.09, -0.96, 0.026], [0.2, -0.97, 0.03], [0.52, -0.95, 0.026], [1.07, -0.62, 0.022], [1.11, -0.5, 0.018]]) tuft(E, P(u, v), s * h, "#8fb160", u * 40 + 3);
 }
+// The room the lamp's glow and the lit windows down the tower take up.
+function lighthouseLampsBox(E) {
+    const lamp = lampAt(E), foot = E.P(TOWER.u, TOWER.v), h = E.h;
+    return [lamp.x - 0.09 * h, lamp.y - 0.09 * h, lamp.x + 0.09 * h, foot[1] - 0.05 * h];
+}
 function lighthouseLamps(E) {
     const { ctx, h } = E, lamp = lampAt(E), head = TOWER.head * h, half = head * 0.78, room = TOWER.lamp * h;
     glow(E, lamp.x, lamp.y, 0.085 * h, "#ffe08a", 0.7);
@@ -692,21 +721,22 @@ function caneFaces() {
 export const LANDMARKS = {
     volcano: {
         area: [-0.16, -0.43, 0.27, 0.03], reach: 0.034, body: volcanoBody, fire: volcanoFire, lamps: volcanoLamps, crater, pulse: 0.25, feet: [],
+        fireBox: volcanoFireBox, lampsBox: volcanoLampsBox,
         // (Half its height: in full, its shadow would cover the whole camp.)
         faces: [upright(CONE.u, -1, CONE.tall * 0.5, (CONE.to - CONE.from) / 2 * UNIT * 0.86, CONE.rim * 1.4)],
     },
     ruins: {
-        area: [-0.21, -0.32, 0.27, 0.03], reach: 0.0075, body: ruinsBody, lamps: ruinsLamps, pulse: 0.45,
+        area: [-0.21, -0.32, 0.27, 0.03], reach: 0.0075, body: ruinsBody, lamps: ruinsLamps, lampsBox: ruinsLampsBox, pulse: 0.45,
         feet: COLUMNS.map(c => [c.u, c.v, c.w]).concat([-1, 1].map(k => [ARCH.u + k * (ARCH.inner + ARCH.outer) / 2 / UNIT, ARCH.v, 0.02])),
         faces: archFaces().concat(COLUMNS.map(c => upright(c.u, c.v, c.tall + c.w * 0.9, c.w * 0.55, c.w * 0.5))),
     },
     bamboo: {
-        area: [-0.27, -0.42, 0.31, 0.05], reach: 0.004, sway: 0.005, body: bambooBody, lamps: bambooLamps, pulse: 0.15,
+        area: [-0.27, -0.42, 0.31, 0.05], reach: 0.004, sway: 0.005, body: bambooBody, lamps: bambooLamps, lampsBox: bambooLampsBox, pulse: 0.15,
         feet: [[STONE_LAMP.u, STONE_LAMP.v, 0.02]],
         faces: caneFaces().concat([upright(STONE_LAMP.u, STONE_LAMP.v, STONE_LAMP.size, STONE_LAMP.size * 0.16, STONE_LAMP.size * 0.2)]),
     },
     lighthouse: {
-        area: [-0.25, -0.47, 0.26, 0.03], reach: 0.012, body: lighthouseBody, lamps: lighthouseLamps, lamp: lampAt,
+        area: [-0.25, -0.47, 0.26, 0.03], reach: 0.012, body: lighthouseBody, lamps: lighthouseLamps, lampsBox: lighthouseLampsBox, lamp: lampAt,
         feet: [[TOWER.u, TOWER.v, 0.034]],
         faces: [upright(TOWER.u, TOWER.v, TOWER.tall + 0.04, TOWER.foot, TOWER.head, TOWER.tilt)],
     },

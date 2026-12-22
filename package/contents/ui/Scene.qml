@@ -54,6 +54,11 @@ Item {
         return drawScale < 1 ? Qt.size(Math.max(1, Math.ceil(w * dpr * drawScale)), Math.max(1, Math.ceil(h * dpr * drawScale)))
                              : Qt.size(0, 0)
     }
+    // The pixels such a layer has: asked for, or, by default, the item's size in whole logical
+    // pixels times the window's pixel ratio. (For what must fall on its pixels exactly: Kept.)
+    function layerPixels(w, h) {
+        return drawScale < 1 ? layerSize(w, h) : Qt.size(Math.round(Math.ceil(w) * dpr), Math.round(Math.ceil(h) * dpr))
+    }
     // The pixels the whole picture is painted with, for the layer it is kept in (`w` × `h` its
     // logical size).
     function pictureSize(w, h) {

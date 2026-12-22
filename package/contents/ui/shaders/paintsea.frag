@@ -30,6 +30,7 @@ layout(std140, binding = 0) uniform buf {
     float night;
     float clear;
     float rain;
+    vec4 hidden;
 };
 
 // The noises the water is drawn with (waves.frag).
@@ -67,6 +68,19 @@ void main() {
         float wn = WAVES(waves, wq).r;
         // (Their edges as crisp as a pixel allows, no crisper.)
         float fw = max(fwidth(wn), 0.005);
+        // (The short white ones' wave, further down, read here with the swell's: both their
+        // slopes are taken while every pixel of a block is still at work.)
+        vec2 hq = vec2(wp.x * 1.1, wp.y * 3.8) + vec2(time * 0.07, time * 0.22);
+        float hn = WAVES(waves, hq).g;
+        float hw = max(fwidth(hn), 0.008);
+        // Where the lagoon's own colour lies over the sea and hides it altogether (`hidden`: an
+        // ellipse, its middle and half its width and height in pixels; none with no width),
+        // nothing more is worked out.
+        vec2 inLagoon = (px - hidden.xy) / max(hidden.zw, vec2(1.0));
+        if (hidden.z > 0.0 && dot(inLagoon, inLagoon) < 1.0) {
+            fragColor = vec4(c, 1.0) * qt_Opacity;
+            return;
+        }
         // (Far off there are none: the deep sea lies flat and even to the horizon.)
         float there = smoothstep(0.05, 0.2, t);
         float face = smoothstep(0.57 - fw, 0.57 + fw, wn) * there;
@@ -84,9 +98,6 @@ void main() {
         c = mix(c, c * 1.05 + vec3(0.03, 0.05, 0.04), pale * (0.35 + 0.4 * t));
         c = mix(c, mix(crestColor.rgb, vec3(1.0), 0.9), crestLine * (1.0 - 0.5 * night));
         // The short white ones: more of them far off, where the light skims the water.
-        vec2 hq = vec2(wp.x * 1.1, wp.y * 3.8) + vec2(time * 0.07, time * 0.22);
-        float hn = WAVES(waves, hq).g;
-        float hw = max(fwidth(hn), 0.008);
         float dash = smoothstep(0.76 - hw, 0.76 + hw, hn);
         c = mix(c, mix(c, vec3(0.93, 0.98, 1.0), 0.7), dash * (0.65 - 0.3 * t) * smoothstep(0.02, 0.12, t) * (1.0 - 0.6 * night));
         // Near by, the water is clear: the sun's light, focused by the ripples, plays over the

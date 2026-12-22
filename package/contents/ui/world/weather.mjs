@@ -145,3 +145,15 @@ export function deckPath(bump, depth, repeats, salt = 0, top = 0) {
     }
     return d + " Z";
 }
+
+// The one colour that, laid on `1 - (1 - a)(1 - b)` strong, does what colour `under` laid on `a`
+// strong and then colour `over` laid on `b` strong do together ({ r, g, b } each, 0 to 1, or a
+// "#rrggbb" string): for two washes over the whole picture drawn as one.
+export function washOver(under, a, over, b) {
+    const rgb = c => typeof c === "string" ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255) : [c.r, c.g, c.b];
+    const u = rgb(under), o = rgb(over), both = 1 - (1 - a) * (1 - b);
+    if (!(both > 0)) return "#000000";
+    const hex = v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0");
+    return "#" + u.map((v, i) => hex((v * a * (1 - b) + o[i] * b) / both)).join("");
+}
+

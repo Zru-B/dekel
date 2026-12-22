@@ -1,9 +1,8 @@
 #version 440
-// What the lens adds to the picture, for the finish to lay on (finishanime.frag): in red, green
-// and blue the flare's ghosts, strung along the line from the sun through the middle of the
-// screen (three times as bright as they are laid on, for finer steps); in alpha how much of the
-// vignette, all of it in the corners. Painted again only as the sun moves, at half the screen's
-// resolution.
+// What the lens adds to the picture, for the finish to lay on (finishanime.frag): the flare's
+// ghosts, strung along the line from the sun through the middle of the screen (three times as
+// bright as they are laid on, for finer steps). Painted again only as the sun moves, at half the
+// screen's resolution.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -34,6 +33,5 @@ void main() {
                 + iris(px, sunPos + axis * 0.85, 22.0 * scale) * 0.13
                 + iris(px, sunPos + axis * 1.3, 66.0 * scale) * 0.08
                 + iris(px, sunPos + axis * 1.65, 15.0 * scale) * 0.13;
-    float vr = length(px - size * vec2(0.5, 0.55)) / (length(size) * 0.62);
-    fragColor = vec4(ghosts * 3.0, clamp((vr - 0.55) / 0.45, 0.0, 1.0));
+    fragColor = vec4(ghosts * 3.0, 1.0);
 }

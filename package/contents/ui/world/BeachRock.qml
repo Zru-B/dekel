@@ -41,74 +41,82 @@ Item {
 
     // The stone: lit on the sun's side, rounding into shade, darker still where it meets the
     // sand; a couple of cracks and a bright edge where the light catches it.
-    Lit {
-        bounds: Qt.rect(-rock.w * 0.75, -rock.h * 1.5, rock.w * 1.5, rock.h * 1.95)
-        layer.effect: SceneryLight {
-            look: rock.look
-            atX: rock.look.islandX + rock.x
-            reach: rock.w * 0.2
-            ground: 1.62 / 1.95
-            lift: 0.5 / 1.95
-            occlusion: 0.2
-        }
-        Shape {
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: rock.lightSide * rock.w * 0.14; centerY: -rock.h * 0.75; centerRadius: rock.w * 0.8
-                    focalX: rock.lightSide * rock.w * 0.2; focalY: -rock.h * 0.85
-                    GradientStop { position: 0; color: Qt.lighter(rock.stoneLit, 1.08) }
-                    GradientStop { position: 0.35; color: rock.stone }
-                    GradientStop { position: 0.8; color: rock.stoneDark }
-                    GradientStop { position: 1; color: Qt.darker(rock.stoneDark, 1.15) }
+    // (Kept as a picture once lit: the light on it turns with the sun, not from frame to frame.)
+    Kept {
+        grid: rock.look.frontGrid
+        pixels: rock.look.frontPixels
+        from: Qt.point(rock.look.islandX + rock.x, rock.look.islandBase + rock.y)
+        bounds: Qt.rect(-rock.w * 0.75 - 2, -rock.h * 1.5 - 2, rock.w * 1.5 + 4, rock.h * 1.95 + 4)
+
+        Lit {
+            bounds: Qt.rect(-rock.w * 0.75, -rock.h * 1.5, rock.w * 1.5, rock.h * 1.95)
+            layer.effect: SceneryLight {
+                look: rock.look
+                atX: rock.look.islandX + rock.x
+                reach: rock.w * 0.2
+                ground: 1.62 / 1.95
+                lift: 0.5 / 1.95
+                occlusion: 0.2
+            }
+            Shape {
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: RadialGradient {
+                        centerX: rock.lightSide * rock.w * 0.14; centerY: -rock.h * 0.75; centerRadius: rock.w * 0.8
+                        focalX: rock.lightSide * rock.w * 0.2; focalY: -rock.h * 0.85
+                        GradientStop { position: 0; color: Qt.lighter(rock.stoneLit, 1.08) }
+                        GradientStop { position: 0.35; color: rock.stone }
+                        GradientStop { position: 0.8; color: rock.stoneDark }
+                        GradientStop { position: 1; color: Qt.darker(rock.stoneDark, 1.15) }
+                    }
+                    PathSvg { path: rock.b.body }
                 }
-                PathSvg { path: rock.b.body }
-            }
-            ShapePath {
-                strokeColor: Qt.alpha(Qt.lighter(rock.stoneLit, 1.1), 0.55 * Math.min(1, Math.abs(rock.lightSide) * 3))
-                strokeWidth: Math.max(1, rock.w * 0.022)
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                joinStyle: ShapePath.RoundJoin
-                PathSvg { path: rock.lightSide < 0 ? rock.b.rimLeft : rock.b.rimRight }
-            }
-            // Its top a plane of its own, turned to the sky: paler, over a short edge.
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: LinearGradient {
-                    x1: rock.lightSide * rock.w * 0.1; y1: -rock.h; x2: -rock.lightSide * rock.w * 0.1; y2: 0
-                    GradientStop { position: 0; color: Qt.alpha(Qt.lighter(rock.stoneLit, 1.06), 0.9) }
-                    GradientStop { position: 0.36; color: Qt.alpha(rock.stoneLit, 0.8) }
-                    GradientStop { position: 0.44; color: Qt.alpha(rock.stoneLit, 0) }
-                    GradientStop { position: 1; color: Qt.alpha(rock.stoneLit, 0) }
+                ShapePath {
+                    strokeColor: Qt.alpha(Qt.lighter(rock.stoneLit, 1.1), 0.55 * Math.min(1, Math.abs(rock.lightSide) * 3))
+                    strokeWidth: Math.max(1, rock.w * 0.022)
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: rock.lightSide < 0 ? rock.b.rimLeft : rock.b.rimRight }
                 }
-                PathSvg { path: rock.b.body }
-            }
-            // Where it meets the sand, the stone darkens.
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: LinearGradient {
-                    x1: 0; y1: -rock.h * 0.3; x2: 0; y2: rock.h * 0.16
-                    GradientStop { position: 0; color: Qt.alpha(rock.stoneDark, 0) }
-                    GradientStop { position: 1; color: Qt.alpha(Qt.darker(rock.stoneDark, 1.3), 0.5) }
+                // Its top a plane of its own, turned to the sky: paler, over a short edge.
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: LinearGradient {
+                        x1: rock.lightSide * rock.w * 0.1; y1: -rock.h; x2: -rock.lightSide * rock.w * 0.1; y2: 0
+                        GradientStop { position: 0; color: Qt.alpha(Qt.lighter(rock.stoneLit, 1.06), 0.9) }
+                        GradientStop { position: 0.36; color: Qt.alpha(rock.stoneLit, 0.8) }
+                        GradientStop { position: 0.44; color: Qt.alpha(rock.stoneLit, 0) }
+                        GradientStop { position: 1; color: Qt.alpha(rock.stoneLit, 0) }
+                    }
+                    PathSvg { path: rock.b.body }
                 }
-                PathSvg { path: rock.b.body }
-            }
-            // (Inked round, and its crack inked.)
-            ShapePath {
-                strokeColor: rock.ink
-                strokeWidth: rock.inkWidth
-                joinStyle: ShapePath.RoundJoin
-                fillColor: "transparent"
-                PathSvg { path: rock.b.body }
-            }
-            ShapePath {
-                strokeColor: Qt.alpha(rock.ink, 0.4)
-                strokeWidth: rock.inkWidth * 0.6
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                PathSvg { path: rock.b.crack }
+                // Where it meets the sand, the stone darkens.
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: LinearGradient {
+                        x1: 0; y1: -rock.h * 0.3; x2: 0; y2: rock.h * 0.16
+                        GradientStop { position: 0; color: Qt.alpha(rock.stoneDark, 0) }
+                        GradientStop { position: 1; color: Qt.alpha(Qt.darker(rock.stoneDark, 1.3), 0.5) }
+                    }
+                    PathSvg { path: rock.b.body }
+                }
+                // (Inked round, and its crack inked.)
+                ShapePath {
+                    strokeColor: rock.ink
+                    strokeWidth: rock.inkWidth
+                    joinStyle: ShapePath.RoundJoin
+                    fillColor: "transparent"
+                    PathSvg { path: rock.b.body }
+                }
+                ShapePath {
+                    strokeColor: Qt.alpha(rock.ink, 0.4)
+                    strokeWidth: rock.inkWidth * 0.6
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    PathSvg { path: rock.b.crack }
+                }
             }
         }
     }

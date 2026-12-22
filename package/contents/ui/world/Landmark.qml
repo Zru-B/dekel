@@ -1,6 +1,7 @@
 import QtQuick
 import "landmarks.mjs" as Landmarks
 import "flat.mjs" as Flat
+import "smoke.mjs" as Smoke
 
 // What stands on this island besides its palm (landmarks.mjs), if anything does. Its origin is
 // the island's. It is painted once, by daylight, and stays as painted: the time of day's
@@ -54,10 +55,17 @@ Item {
         readonly property var painter: mark.what ? mark.what[part] : undefined
         readonly property var plan: mark.plan
         property int turn: 0
-        x: mark.area.x
-        y: mark.area.y
-        width: painter ? mark.area.width : 0
-        height: painter ? mark.area.height : 0
+        // The room it is given: the landmark's whole area, or what the part says it takes up
+        // (landmarks.mjs: the lava and the lamps' glow lie in a corner of it), cut to the area
+        // and set a whole number of pixels in from its corner, so that it is painted on the
+        // very pixels the whole area's canvas would have.
+        readonly property var own: mark.what && mark.what[part + "Box"] ? mark.what[part + "Box"](plan) : null
+        readonly property real cornerX: own ? mark.area.x + Math.max(0, Math.floor(own[0] - mark.area.x)) : mark.area.x
+        readonly property real cornerY: own ? mark.area.y + Math.max(0, Math.floor(own[1] - mark.area.y)) : mark.area.y
+        x: cornerX
+        y: cornerY
+        width: !painter ? 0 : own ? Math.max(0, Math.ceil(Math.min(own[2], mark.area.x + mark.area.width) - cornerX)) : mark.area.width
+        height: !painter ? 0 : own ? Math.max(0, Math.ceil(Math.min(own[3], mark.area.y + mark.area.height) - cornerY)) : mark.area.height
         onPlanChanged: soon.restart()
         onPainterChanged: soon.restart()
         onWidthChanged: soon.restart()
@@ -91,7 +99,7 @@ Item {
                     if (turn === painting.turn && painting.painter) {
                         const ctx = getContext("2d")
                         ctx.reset()
-                        ctx.translate(-mark.area.x, -mark.area.y)
+                        ctx.translate(-painting.cornerX, -painting.cornerY)
                         painting.painter({ ctx: ctx, h: painting.plan.h, iw: painting.plan.iw, P: painting.plan.P })
                         // (Reads the CPU's copy, all drawn: no GPU and no frame needed.)
                         shown.source = toDataURL("image/png")
@@ -108,29 +116,59 @@ Item {
         }
     }
 
-    Lit {
-        bounds: mark.area
-        layer.effect: SceneryLight {
-            look: mark.look
-            atX: mark.look.islandX + mark.area.x + mark.area.width / 2
-            reach: mark.what ? mark.what.reach * mark.h : 1
-            ground: (mark.ground - mark.area.y) / Math.max(1, mark.area.height)
-            lift: 0.02 * mark.h / Math.max(1, mark.area.height)
-            occlusion: 0.2
-            tone: mark.light
-            sway: mark.what && mark.what.sway ? mark.what.sway * mark.h / mark.area.width : 0
-            breeze: sway > 0 ? mark.look.islandT % (200 * Math.PI) : 0
+    // (Once lit it is kept as a picture, the light on it turning only with the sun. What sways in
+    // the breeze is bent as that picture is laid down: shaders/sway.frag.)
+    Kept {
+        id: litMark
+        grid: mark.look.frontGrid
+        pixels: mark.look.frontPixels
+        from: Qt.point(mark.look.islandX, mark.look.islandBase)
+        bounds: Qt.rect(mark.area.x - 2, mark.area.y - 2, mark.area.width + 4, mark.area.height + 4)
+        effect: mark.what && mark.what.sway ? bent : null
+
+        Lit {
+            bounds: mark.area
+            layer.effect: SceneryLight {
+                look: mark.look
+                atX: mark.look.islandX + mark.area.x + mark.area.width / 2
+                reach: mark.what ? mark.what.reach * mark.h : 1
+                ground: (mark.ground - mark.area.y) / Math.max(1, mark.area.height)
+                lift: 0.02 * mark.h / Math.max(1, mark.area.height)
+                occlusion: 0.2
+                tone: mark.light
+            }
+            Painting { part: "body" }
         }
-        Painting { part: "body" }
+    }
+    Component {
+        id: bent
+        ShaderEffect {
+            fragmentShader: "../shaders/sway.frag.qsb"
+            property var source
+            // The landmark's own area within the kept picture, which is a little larger: its
+            // left, top, width and height as shares of the picture's.
+            readonly property real across: Math.max(1, litMark.box.x1 - litMark.box.x0)
+            readonly property real down: Math.max(1, litMark.box.y1 - litMark.box.y0)
+            property vector4d inner: Qt.vector4d(((litMark.from.x + mark.area.x) * litMark.grid.width - litMark.box.x0) / across,
+                                                 ((litMark.from.y + mark.area.y) * litMark.grid.height - litMark.box.y0) / down,
+                                                 mark.area.width * litMark.grid.width / across, mark.area.height * litMark.grid.height / down)
+            property real ground: (mark.ground - mark.area.y) / Math.max(1, mark.area.height)
+            property real sway: mark.what && mark.what.sway ? mark.what.sway * mark.h / mark.area.width : 0
+            property real breeze: mark.look.islandT % (200 * Math.PI)
+        }
     }
 
     Painting {
+        id: fire
         part: "fire"
         visible: width > 0
         layer.enabled: visible
         layer.effect: ShaderEffect {
             fragmentShader: "../shaders/lava.frag.qsb"
             property size size: Qt.size(width, height)
+            // (Where the painting's corner lies in the landmark's area: the lava flows by its
+            // place in that.)
+            property point origin: Qt.point(fire.cornerX - mark.area.x, fire.cornerY - mark.area.y)
             property real unit: mark.h
             property real time: mark.look.islandT % (200 * Math.PI)
         }
@@ -155,6 +193,16 @@ Item {
         property real rim: mark.crater ? mark.crater.r : 1
         property real unit: mark.h
         property real time: visible ? mark.look.islandClock % 86400 : 0
+        // Where its puffs are now (world/smoke.mjs), four to a matrix: a puff to a column, its
+        // middle across and down and its radius.
+        readonly property var puffs: Smoke.puffs(time, mark.h)
+        function four(k) {
+            const p = puffs, i = k * 12
+            return Qt.matrix4x4(p[i], p[i + 3], p[i + 6], p[i + 9], p[i + 1], p[i + 4], p[i + 7], p[i + 10], p[i + 2], p[i + 5], p[i + 8], p[i + 11], 0, 0, 0, 0)
+        }
+        property matrix4x4 puffsA: four(0)
+        property matrix4x4 puffsB: four(1)
+        property matrix4x4 puffsC: four(2)
         property real line: mark.look.inkWidth
         property real ember: mark.dark
         function lit(r, g, b) { return Qt.rgba(r * mark.light.x, g * mark.light.y, b * mark.light.z, 1) }

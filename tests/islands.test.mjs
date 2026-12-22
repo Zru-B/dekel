@@ -64,7 +64,7 @@ test("a palm's fronds stay in its box as they sway", () => {
 // turned as the painter has moved and turned the canvas).
 function noting() {
     const points = [], stack = [];
-    let m = [1, 0, 0, 1, 0, 0];
+    let m = [1, 0, 0, 1, 0, 0], widest = 0;
     const at = (x, y) => points.push([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
     const pairs = (...a) => { for (let i = 0; i < a.length; i += 2) at(a[i], a[i + 1]); };
     const gradient = (...a) => {
@@ -82,7 +82,9 @@ function noting() {
         beginPath() {}, closePath() {}, fill() {}, stroke() {}, clip() {}, createRadialGradient: gradient, createLinearGradient: gradient,
         set fillStyle(c) { if (typeof c === "string") assert.doesNotMatch(c, /NaN|undefined/); },
         set strokeStyle(c) { assert.doesNotMatch(c, /NaN|undefined/); },
-        set lineWidth(w) { assert.ok(Number.isFinite(w) && w >= 0); },
+        set lineWidth(w) { assert.ok(Number.isFinite(w) && w >= 0); widest = Math.max(widest, w); },
+        // The widest line it was asked for.
+        get widest() { return widest; },
     };
 }
 // The look's islandPoint, on a dune sloping either way (it turns over with the sun).
@@ -114,6 +116,40 @@ test("a landmark is painted, glow and all, inside its canvas, whichever way the 
                     }
                 }
     }
+});
+
+// The lava and the lamps' glow are laid over the scene in every frame, so each is painted on a
+// canvas of its own, no bigger than the room it says it takes up: all of it must lie in that
+// room, to the outer edge of its widest line, and the room in the landmark's area.
+test("the lava and the lamps' glow lie in the room they are given", () => {
+    for (const [name, mark] of Object.entries(LANDMARKS)) {
+        assert.ok(mark.lampsBox, name);
+        assert.equal(!!mark.fire, !!mark.fireBox, name);
+        for (const part of ["fire", "lamps"].filter(p => mark[p]))
+            for (const h of [500, 1458, 1890])
+                for (const mirrored of [false, true]) {
+                    const ctx = noting(), P = placer(h, mirrored);
+                    mark[part]({ ctx, h, iw: 1.4 * h / 1458, P });
+                    const [left, top, right, bottom] = mark[part + "Box"]({ h, iw: 1.4 * h / 1458, P }), edge = ctx.widest / 2;
+                    for (const [x, y] of ctx.points)
+                        assert.ok(x - edge >= left && x + edge <= right && y - edge >= top && y + edge <= bottom,
+                                  `${name} ${part}: (${(x / h).toFixed(3)}, ${(y / h).toFixed(3)}) lies outside its room`);
+                    const area = mark.area.map(v => v * h);
+                    assert.ok(right > left && bottom > top && right - left < 0.6 * (area[2] - area[0]), `${name} ${part}: a room smaller than the whole area`);
+                    // (It may reach past the area's edge: there it is cut to it.)
+                    assert.ok(right > area[0] && left < area[2] && bottom > area[1] && top < area[3], `${name} ${part}`);
+                }
+    }
+    // The painting is set a whole number of pixels in from the area's corner, on the area's own
+    // pixels, and the lava flows by its place in the area.
+    const mark = readFileSync(new URL("../package/contents/ui/world/Landmark.qml", import.meta.url), "utf8");
+    assert.match(mark, /readonly property var own: mark\.what && mark\.what\[part \+ "Box"\] \? mark\.what\[part \+ "Box"\]\(plan\) : null/);
+    assert.match(mark, /readonly property real cornerX: own \? mark\.area\.x \+ Math\.max\(0, Math\.floor\(own\[0\] - mark\.area\.x\)\) : mark\.area\.x/);
+    assert.match(mark, /readonly property real cornerY: own \? mark\.area\.y \+ Math\.max\(0, Math\.floor\(own\[1\] - mark\.area\.y\)\) : mark\.area\.y/);
+    assert.match(mark, /ctx\.translate\(-painting\.cornerX, -painting\.cornerY\)/);
+    assert.match(mark, /property point origin: Qt\.point\(fire\.cornerX - mark\.area\.x, fire\.cornerY - mark\.area\.y\)/);
+    const lava = readFileSync(new URL("../package/contents/ui/shaders/lava.frag", import.meta.url), "utf8");
+    assert.match(lava, /vec2 at = \(qt_TexCoord0 \* size \+ origin\) \/ unit;/);
 });
 
 test("a landmark's shadow lies on the sand, and only by day", () => {
@@ -182,13 +218,13 @@ test("screens side by side share one picture, unless one is far shorter", async 
 // sinks towards the horizon. It is brighter coming towards us, as haze scatters light forwards,
 // and the half on our side of the lamp is drawn in front of the tower.
 test("the lighthouse's beams turn in perspective, those on our side in front of the tower", () => {
-    const frag = read("contents/ui/shaders/lampbeam.frag");
-    assert.match(frag, /uniform buf \{[\s\S]*float rise;[\s\S]*float side;[\s\S]*\};/);
-    assert.match(frag, /vec2 dir = vec2\(REACH \* across, -rise \* near \/ DIST\);/, "coming towards us, a beam climbs (up is -y)");
-    assert.match(frag, /\* phase\(near\);/, "brighter coming towards us");
+    // (Which way a beam runs and how bright it is are worked out once a frame: lampbeam.mjs, and
+    // tests/lampbeam.test.mjs.)
+    const how = read("contents/ui/world/lampbeam.mjs");
+    assert.match(how, /const x = REACH \* across, y = -rise \* near \/ DIST,/, "coming towards us, a beam climbs (up is -y)");
+    assert.match(how, /gain: \[phase\(s\) \* share\(s, side\), phase\(-s\) \* share\(-s, side\)\]/, "brighter coming towards us");
     const beam = read("contents/ui/world/LampBeam.qml");
-    assert.match(beam, /property real rise: beam\.rise/);
-    assert.match(beam, /property real side: beam\.side/);
+    assert.match(beam, /readonly property var now: Beams\.beams\(turn, beam\.rise, beam\.side\)/);
     const look = read("contents/ui/looks/FlatLook.qml");
     const far = look.indexOf("LampBeam { look: lookRoot; side: -1 }"), tower = look.indexOf("Landmark { look: lookRoot }"),
           near = look.indexOf("LampBeam { look: lookRoot; side: 1 }");

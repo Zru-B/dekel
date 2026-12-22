@@ -836,17 +836,21 @@ Item {
             }
         }
 
-        // Juggling: three coconuts, each up out of one hand and down into the other.
+        // Juggling: three coconuts, each tossed up out of one hand and caught in the other.
         Repeater {
-            model: props.p.juggle ? 3 : 0
+            id: juggling
+            readonly property var coconuts: props.p.juggle ? Animation.juggled(props.p.juggle.t) : []
+            model: coconuts.length
             delegate: Blob {
                 required property int index
-                readonly property real phase: ((props.p.juggle.t / 1.2 + index / 3) % 1)
-                readonly property real air: Math.max(0, Math.sin(2 * Math.PI * phase))
-                cx: props.heroX + 13 * Math.cos(2 * Math.PI * phase) * props.k * (props.facing === "back" ? -1 : 1)
-                cy: props.heroY + (-52 - 48 * air) * props.k
+                readonly property var at: juggling.coconuts[index] || ({ x: 0, y: 0 })
+                cx: props.heroX + at.x * props.k * (props.facing === "back" ? -1 : 1)
+                cy: props.heroY + at.y * props.k + props.sunk
                 r: 5.2 * props.k
                 color: props.pal.trunkDark || "#6e4730"
+                // (Inked, so two passing in the air stay two.)
+                border.color: props.look.inkColor
+                border.width: props.look.inkWidth * 0.85
             }
         }
 

@@ -1379,7 +1379,7 @@ function junk(p, since, local) {
         return still(p.spot, 0, "idle", t, worn);
     }
     if (item === "ball") {
-        if (t < 10) return still(p.spot, 0, "juggle", t, { props: { ball: { t } } });
+        if (t < 10) return still(p.spot, 0, "keepUp", t, { props: { ball: { t } } });
         if (t < 13) return still(p.spot, 0, "bonk", t - 10, { props: { ball: { t: 10, lost: t - 10 } }, bubble: bubble("stars", t, 10, 12.5) });
         if (t < 14.6) return still(p.spot, 0, "shrug", t - 13);
         return still(p.spot, 0, "idle", t);

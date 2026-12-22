@@ -51,7 +51,7 @@ function use(gift, u, at) {
         if (u < 1.5) return still(at, 0, "crouchFront", u, { props: { held: "book" } });
         return still(at, 0, "sit", u, { props: { book: true }, bubble: bubble(["question", "heart", "stars"][Math.floor((u - 1.5) / 6) % 3], (u - 1.5) % 6, 1, 4) });
     case "ball":
-        if (u < 10) return still(at, 0, "juggle", u, { props: { ball: { t: u } } });
+        if (u < 10) return still(at, 0, "keepUp", u, { props: { ball: { t: u } } });
         if (u < 13) return still(at, 0, "bonk", u - 10, { props: { ball: { t: 10, lost: u - 10 } }, bubble: bubble("stars", u, 10.2, 12.5) });
         return still(at, 0, "shrug", u - 13);
     case "coconut":
